@@ -1,0 +1,99 @@
+{
+  "theme": "dark",
+  "archetype": "7 (Electric & Neon)",
+  "color_palette": {
+    "background": "#05050A",
+    "surface": "#12121A",
+    "surface_hover": "#1A1A24",
+    "primary": "#00F0FF",
+    "primary_glow": "rgba(0, 240, 255, 0.4)",
+    "secondary": "#B026FF",
+    "accent_success": "#39FF14",
+    "accent_danger": "#FF003C",
+    "accent_warning": "#FFD700",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#A0A0B0",
+    "text_muted": "#505060",
+    "border": "#222233",
+    "border_glow": "rgba(0, 240, 255, 0.2)"
+  },
+  "typography": {
+    "fonts": {
+      "headings": "Unbounded, sans-serif",
+      "body": "JetBrains Mono, monospace"
+    },
+    "scale": {
+      "h1": "text-4xl sm:text-5xl tracking-tighter font-black",
+      "h2": "text-2xl sm:text-3xl tracking-tight font-bold",
+      "h3": "text-xl sm:text-2xl tracking-tight font-semibold",
+      "h4": "text-lg sm:text-xl font-medium",
+      "body": "text-base leading-relaxed text-text_secondary",
+      "small": "text-sm text-text_muted",
+      "overline": "text-[10px] uppercase tracking-[0.2em] font-bold text-primary"
+    }
+  },
+  "spacing_and_layout": {
+    "container_padding": "p-6 md:p-8 lg:p-12",
+    "grid_gap": "gap-4 md:gap-6",
+    "mode": "MODE B: THE CONTROL ROOM GRID (Dense, functional, 1px borders)",
+    "radius": "rounded-none md:rounded-sm (Max 4px, sharp/technical aesthetic)"
+  },
+  "components": {
+    "cards": {
+      "base": "bg-surface border border-border relative overflow-hidden",
+      "hover": "hover:border-primary/50 hover:bg-surface_hover transition-colors duration-200 group",
+      "inner_glow": "absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"
+    },
+    "buttons": {
+      "primary": "bg-primary/10 text-primary border border-primary/50 hover:bg-primary/20 hover:border-primary hover:shadow-[0_0_15px_rgba(0,240,255,0.4)] transition-all duration-300 px-6 py-2 uppercase tracking-wider text-sm font-bold",
+      "secondary": "bg-transparent text-text_primary border border-border hover:border-secondary/50 hover:text-secondary px-6 py-2 transition-colors duration-200"
+    },
+    "inputs": {
+      "base": "bg-[#0A0A0F] border border-border text-text_primary px-4 py-2 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none w-full font-mono text-sm placeholder:text-text_muted"
+    },
+    "navigation": {
+      "sidebar": "border-r border-border bg-[#05050A] w-64 h-screen fixed left-0 top-0 hidden md:flex flex-col",
+      "header": "border-b border-border bg-[#05050A]/80 backdrop-blur-md sticky top-0 z-50 h-16 flex items-center px-6"
+    }
+  },
+  "visual_effects": {
+    "scanlines": "pointer-events-none fixed inset-0 z-50 opacity-10 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] bg-[length:100%_4px,3px_100%]",
+    "glassmorphism": "bg-black/60 backdrop-blur-xl border border-white/10"
+  },
+  "animations": {
+    "hover": "transition-all duration-200 ease-out",
+    "pulse": "animate-pulse (for active scanning/loading states)",
+    "terminal_text": "typing effect for logs and output panels"
+  },
+  "accessibility": {
+    "focus": "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-[#05050A]",
+    "contrast": "Ensure minimum 4.5:1 ratio for standard text against #05050A"
+  },
+  "media": {
+    "image_urls": [
+      {
+        "url": "https://images.unsplash.com/photo-1768527858342-037cff722276?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzV8MHwxfHNlYXJjaHwyfHxuZW9uJTIwZ3JpZCUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzc1NDIwMjY1fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Abstract purple grid pattern with glowing lines.",
+        "category": "background"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1596650990361-213a3c0840ee?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1OTN8MHwxfHNlYXJjaHwxfHxjeWJlcnB1bmslMjBjaXR5c2NhcGV8ZW58MHx8fHwxNzc1NDIwMjY1fDA&ixlib=rb-4.1.0&q=85",
+        "description": "City skyline during night time (cyberpunk vibe)",
+        "category": "hero/login_banner"
+      }
+    ],
+    "icons_library": "@phosphor-icons/react (best for dense dashboards)",
+    "charts_library": "recharts"
+  },
+  "instructions_to_main_agent": [
+    "Install Google Fonts 'Unbounded' and 'JetBrains Mono'. Use Unbounded for all Headings (H1-H6) and JetBrains Mono for all body, forms, tables, and tool outputs.",
+    "Install @phosphor-icons/react for consistent, dense iconography.",
+    "Structure layout with a fixed left sidebar (navigation) and a sticky top header (search/user actions), with main content scrolling.",
+    "For the 80+ tools, use a bento-grid card layout in the main dashboard.",
+    "Each tool card should have a subtle hover effect (1px border glow, use border-primary/50).",
+    "Use Shadcn UI primitives but heavily customize them: remove high border-radius (keep max 4px or 0px), use deep black backgrounds, and cyan/purple 1px borders.",
+    "Integrate a terminal-like text output panel for tool results using monospace fonts and subtle green/cyan text for output data.",
+    "Ensure 'data-testid' is added to all interactive elements for testing.",
+    "Do not use generic font Inter. Ensure text contrast against dark background."
+  ]
+}

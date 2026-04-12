@@ -8,33 +8,35 @@ Build a comprehensive, educational cybersecurity and OSINT lab platform with a c
 - Backend: FastAPI + MongoDB (Motor)
 - Auth: JWT-based with bcrypt
 - AI: GPT-5.2 via Emergent Universal Key
-- Dependencies: dnspython, python-whois, phonenumbers, beautifulsoup4, cryptography
 
 ## What's Been Implemented
 
 ### Auth & Admin (DONE)
-- JWT Auth with brute-force protection, rate limiting
+- JWT Auth, brute-force protection, rate limiting
 - Admin Dashboard with activity logging, security flags
 
-### OSINT Tools — ALL UPGRADED
-1-26: All OSINT tools (username search, email, phone, WHOIS, DNS, subdomain, HTTP headers, tech detect, port scan, reverse DNS, MAC, email breach, metadata, SSL/TLS, wayback, robots/sitemap, google dorks, link extractor, traceroute, ASN, hash ID, CVE, banner grab, ping sweep)
+### Dashboard UX Overhaul (2026-04-12) - DONE
+- Overview panel: System Mode, Tools Used, Total Scans, Skill Progress
+- Settings panel: Mode Control (Beginner/Learning/Lab/Expert), Safety & Ethics toggles, Tool Category toggles, UI Preferences (compact view, animation intensity)
+- Notifications panel: Intelligence Feed with system/learning/risk/tool alerts
+- Mode-based tool filtering (Beginner=OSINT only, Learning=3 categories, Lab/Expert=all)
+- Renamed categories: Security Testing Lab, Threat Awareness Lab, Network Stress Simulation
+- Collapsible tool category sections
+- Safety banner: "SIMULATED ENVIRONMENT ONLY"
+- Tool cards: Risk Level labels (Low/Medium/High), "RUN IN SANDBOX" label
+- Mode badge + SAFE indicator in header
+- Settings stored per-user in MongoDB
 
-### Exploitation → Defensive Analyzers
-SQLi, XSS, LFI, open redirect, dir bruteforce, CORS, JWT analyzer, payload encoder, reverse shell (edu), clickjacking, stress test
+### 48 OSINT & Security Tools (ALL UPGRADED)
+- 25+ OSINT tools with real APIs (dnspython, python-whois, phonenumbers, BeautifulSoup, NVD, macvendors, ipinfo, archive.org)
+- 11 defensive security analyzers (SQLi, XSS, LFI, CORS, open redirect, clickjacking, JWT, etc.)
+- 5 phishing simulation tools (homoglyph, typosquat, email header, deep link, fraud detector)
+- 6 advanced tools (encryption lab, file scanner, AI copilot, threat dashboard, behavior analysis, control center)
 
-### Phishing Simulation — UPGRADED (2026-04-12)
-- Homoglyph Generator: 12 Cyrillic substitutions, risk scoring, full lookalike + single-char variants
-- Typosquatting Simulator: 6 generation types (missing char, repeated, transposition, substitution, wrong TLD, suffix), 28+ variants
-- Email Header Analyzer: SPF/DKIM/DMARC parsing, From/Reply-To/Return-Path mismatch detection, risk scoring
-
-### Phase 3/4 Tools — UPGRADED (2026-04-12)
-- Encryption Lab: simultaneous MD5/SHA256/SHA512/Base64/Hex/ROT13/AES sim, comparison table
-- File Scanner: enhanced heuristic engine (keywords, script injection, obfuscation, system commands)
-- Identity Fraud Detector: urgency/payment/brand/info request detection
-- AI Copilot: GPT-5.2 powered, session support
-- Deep Link Scanner, Threat Dashboard, Behavior Analysis, Vuln Simulator, Control Center
+### AI Copilot (DONE)
+- GPT-5.2 via Emergent Universal Key, MongoDB conversation history, session support
 
 ## Backlog
-- P1: WebSocket real-time threat feed
+- P1: WebSocket real-time threat feed for Live Threat Dashboard
 - P2: HIBP API key for real breach data
-- P3: Phase 3/4 frontend page animations polish
+- P3: Admin tool manager (enable/disable individual tools from admin panel)

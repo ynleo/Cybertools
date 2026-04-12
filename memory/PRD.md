@@ -37,11 +37,29 @@ Build a comprehensive, educational cybersecurity and OSINT lab platform with a c
 - PDF export per target from comparison view
 - Backend uses httpx AsyncClient for parallel tool execution
 
+### Tool Usage Tracking (DONE - 2026-04-12)
+- localStorage-based stats tracking via shared `statsTracker.js` utility
+- Dashboard overview panel shows: Tools Used (X/48), Total Scans, Skill Progress %
+- Merges localStorage data with backend `/api/dashboard/overview` for hybrid approach
+- Tracking integrated into ToolPage.jsx + all 6 specialized tool pages
+- Stats persist across sessions via `yn_stats` localStorage key
+
+### Learning Labs - 25 Cybersecurity Projects (DONE - 2026-04-12)
+- Dedicated /learning-labs page with 25 intermediate-level project prompts
+- Categories: Network Security, Penetration Testing, Cryptography, Web Security, SOC Operations, Threat Intelligence, Malware Analysis, DevSecOps, Human Security, Digital Forensics, GRC
+- Search, category filter, difficulty filter (Beginner/Intermediate/Advanced)
+- Expandable cards with learning objectives, tools/concepts, estimated hours
+- Completion tracking with Mark Complete toggle (persisted to localStorage)
+- Progress overview: Total Projects, Completed, Hours Logged, Lab Progress %
+- Accessible from Dashboard via LEARNING LABS button in safety banner
+
 ### 48 OSINT & Security Tools (ALL UPGRADED)
 - 25+ real OSINT tools, 11 defensive analyzers, 5 phishing tools, 6+ advanced tools
 - AI Copilot powered by GPT-5.2
 
 ## Backlog
-- P1: HIBP API key for real breach data (needs user API key)
-- P2: Learning Path system with progress tracking
-- P3: Multi-system SOC view in Control Center
+- P1: Upgrade localStorage stats to persistent MongoDB storage (per-user)
+- P1: Backend RBAC enforcement on /api/admin routes
+- P2: HIBP API key for real breach data (needs user API key)
+- P2: Scheduled/recurring OSINT scans with change-detection alerts
+- P3: Refactor server.py (3300+ lines) into modular routers/

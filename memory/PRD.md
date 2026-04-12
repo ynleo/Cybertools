@@ -8,35 +8,40 @@ Build a comprehensive, educational cybersecurity and OSINT lab platform with a c
 - Backend: FastAPI + MongoDB (Motor) + WebSocket
 - Auth: JWT-based with bcrypt, cookie-based sessions
 - AI: GPT-5.2 via Emergent Universal Key
+- PDF: reportlab for security report generation
 
 ## What's Been Implemented
 
 ### Auth & Admin (DONE)
 - JWT Auth, brute-force protection, rate limiting
 - Admin Dashboard with activity logging, security flags
-- Admin Tool Manager: enable/disable individual tools via toggle switches
+- Admin Tool Manager: enable/disable individual tools
 
 ### Dashboard UX (DONE)
-- Overview panel: System Mode, Tools Used, Total Scans, Skill Progress
-- Settings panel: Mode Control (Beginner/Learning/Lab/Expert), Safety & Ethics, Tool Categories, UI Prefs
-- Notifications panel: Intelligence Feed
-- Mode-based tool filtering, collapsible categories, safety banner
-- Structured SOC-style result cards (no raw JSON)
+- Overview panel, Settings panel (Mode Control, Safety, Categories, UI Prefs)
+- Notifications panel, Mode-based filtering, Collapsible categories
+- SOC-style structured result cards
 
-### WebSocket Live Threat Dashboard (DONE - 2026-04-12)
-- Real WebSocket at /api/ws/threat-feed
-- Events every 2-5 seconds with 15 threat types
-- Dynamic risk score meter (0-100) with SAFE/WARNING/CRITICAL states
-- LIVE/OFFLINE indicator, PAUSE/RESUME control
-- Color-coded severity (CRITICAL/HIGH/MEDIUM/LOW)
-- Source IP, region, sector, IOC count per event
+### WebSocket Live Threat Dashboard (DONE)
+- Real WebSocket at /api/ws/threat-feed, 15 threat types, dynamic risk meter
+
+### PDF Security Report Export (DONE - 2026-04-12)
+- POST /api/report/pdf generates professional PDF with ARGUS branding
+- Tool name, target, results, timestamp, analyst email
+- Download button on every tool result page
+
+### Result Comparison Mode (DONE - 2026-04-12)
+- /compare page with tool selector (10 supported tools)
+- 2-5 target inputs with side-by-side comparison table
+- Differences automatically highlighted (yellow background)
+- PDF export per target from comparison view
+- Backend uses httpx AsyncClient for parallel tool execution
 
 ### 48 OSINT & Security Tools (ALL UPGRADED)
 - 25+ real OSINT tools, 11 defensive analyzers, 5 phishing tools, 6+ advanced tools
 - AI Copilot powered by GPT-5.2
 
 ## Backlog
-- P1: HIBP API key for real breach data
+- P1: HIBP API key for real breach data (needs user API key)
 - P2: Learning Path system with progress tracking
-- P3: PDF security report export
-- P3: Result Comparison Mode
+- P3: Multi-system SOC view in Control Center

@@ -1,210 +1,285 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
+import { useAuth } from "../context/AuthContext";
 import Sidebar from "../components/Sidebar";
 import Header from "../components/Header";
 import ToolCard from "../components/ToolCard";
+import SettingsPanel from "../components/SettingsPanel";
+import NotificationsPanel from "../components/NotificationsPanel";
 import { ScrollArea } from "../components/ui/scroll-area";
+import { ChevronDown, ChevronRight, Activity, Target, BarChart3, Shield, Clock } from "lucide-react";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+
+const CATEGORY_LABELS = {
+  osint: "RECONNAISSANCE (OSINT)",
+  exploitation: "SECURITY TESTING LAB",
+  stress: "NETWORK STRESS SIMULATION",
+  phishing: "THREAT AWARENESS LAB",
+  advanced: "ADVANCED SECURITY SYSTEMS"
+};
+
+const CATEGORY_COLORS = {
+  osint: "bg-cyan",
+  exploitation: "bg-purple",
+  stress: "bg-neon-red",
+  phishing: "bg-neon-yellow",
+  advanced: "bg-neon-green"
+};
+
+const MODE_CONFIG = {
+  beginner: { label: "BEGINNER", color: "text-neon-green", categories: ["osint"] },
+  learning: { label: "LEARNING", color: "text-cyan", categories: ["osint", "phishing", "advanced"] },
+  lab: { label: "LAB MODE", color: "text-neon-yellow", categories: ["osint", "exploitation", "stress", "phishing", "advanced"] },
+  expert: { label: "EXPERT", color: "text-neon-red", categories: ["osint", "exploitation", "stress", "phishing", "advanced"] }
+};
 
 export default function Dashboard() {
+  const { user } = useAuth();
   const [tools, setTools] = useState({});
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [stealthMode, setStealthMode] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [settings, setSettings] = useState({ mode: "lab", safe_simulation: true, ethical_confirmation: true, theme: "cyber", animation_intensity: "medium", compact_view: false, enabled_categories: { osint: true, exploitation: true, stress: true, phishing: true, advanced: true } });
+  const [overview, setOverview] = useState(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [collapsedCategories, setCollapsedCategories] = useState({});
   const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchTools();
-  }, []);
+  useEffect(() => { fetchTools(); fetchSettings(); fetchOverview(); }, []);
 
   const fetchTools = async () => {
     try {
-      const response = await axios.get(`${API}/tools/list`);
-      setTools(response.data);
-      setLoading(false);
-    } catch (error) {
-      console.error("Error fetching tools:", error);
-      setLoading(false);
-    }
+      const { data } = await axios.get(`${API}/tools/list`);
+      setTools(data);
+    } catch (e) { console.error(e); }
+    setLoading(false);
+  };
+
+  const fetchSettings = async () => {
+    try {
+      const { data } = await axios.get(`${API}/settings`, { withCredentials: true });
+      setSettings(prev => ({ ...prev, ...data }));
+    } catch (e) { /* use defaults */ }
+  };
+
+  const fetchOverview = async () => {
+    try {
+      const { data } = await axios.get(`${API}/dashboard/overview`, { withCredentials: true });
+      setOverview(data);
+    } catch (e) { /* silent */ }
+  };
+
+  const updateSettings = async (updates) => {
+    const newSettings = { ...settings, ...updates };
+    setSettings(newSettings);
+    try {
+      await axios.put(`${API}/settings`, updates, { withCredentials: true });
+    } catch (e) { console.error(e); }
   };
 
   const getAllTools = () => {
-    const allTools = [];
-    Object.entries(tools).forEach(([category, toolList]) => {
-      toolList.forEach(tool => {
-        allTools.push({ ...tool, category });
-      });
-    });
-    return allTools;
+    const all = [];
+    Object.entries(tools).forEach(([cat, list]) => list.forEach(t => all.push({ ...t, category: cat })));
+    return all;
+  };
+
+  const getVisibleCategories = () => {
+    const modeConfig = MODE_CONFIG[settings.mode] || MODE_CONFIG.lab;
+    return Object.keys(tools).filter(cat =>
+      modeConfig.categories.includes(cat) &&
+      settings.enabled_categories?.[cat] !== false
+    );
   };
 
   const getFilteredTools = () => {
     let filtered = getAllTools();
-    
-    if (selectedCategory !== "all") {
-      filtered = filtered.filter(tool => tool.category === selectedCategory);
-    }
-    
+    const visible = getVisibleCategories();
+    filtered = filtered.filter(t => visible.includes(t.category));
+    if (selectedCategory !== "all") filtered = filtered.filter(t => t.category === selectedCategory);
     if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(tool => 
-        tool.name.toLowerCase().includes(query) ||
-        tool.description.toLowerCase().includes(query)
-      );
+      const q = searchQuery.toLowerCase();
+      filtered = filtered.filter(t => t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q));
     }
-    
     return filtered;
   };
 
-  const categoryLabels = {
-    osint: "OSINT / RECONNAISSANCE",
-    exploitation: "EXPLOITATION",
-    stress: "STRESS TESTING",
-    phishing: "PHISHING SIMULATION",
-    advanced: "ADVANCED SECURITY SYSTEMS"
-  };
-
-  // Special tools that have dedicated pages
   const specialToolRoutes = {
-    "deep-link-scanner": "/tool/deep-link-scanner",
-    "vuln-simulator": "/tool/vuln-simulator",
-    "ai-copilot": "/tool/ai-copilot",
-    "threat-dashboard": "/tool/threat-dashboard",
-    "encryption-lab": "/tool/encryption-lab",
-    "control-center": "/tool/control-center",
-    "fraud-detector": "/tool/fraud-detector",
-    "file-scanner": "/tool/file-scanner",
+    "deep-link-scanner": "/tool/deep-link-scanner", "vuln-simulator": "/tool/vuln-simulator",
+    "ai-copilot": "/tool/ai-copilot", "threat-dashboard": "/tool/threat-dashboard",
+    "encryption-lab": "/tool/encryption-lab", "control-center": "/tool/control-center",
+    "fraud-detector": "/tool/fraud-detector", "file-scanner": "/tool/file-scanner",
     "behavior-analysis": "/tool/behavior-analysis"
   };
 
   const handleToolClick = (tool) => {
-    if (specialToolRoutes[tool.id]) {
-      navigate(specialToolRoutes[tool.id]);
-    } else {
-      navigate(`/tool/${tool.id}`);
-    }
+    navigate(specialToolRoutes[tool.id] || `/tool/${tool.id}`);
   };
 
-  const getCategoryColor = (category) => {
-    switch(category) {
-      case 'osint': return 'bg-cyan';
-      case 'exploitation': return 'bg-purple';
-      case 'stress': return 'bg-neon-red';
-      case 'advanced': return 'bg-neon-green';
-      default: return 'bg-neon-yellow';
-    }
+  const toggleCategory = (cat) => {
+    setCollapsedCategories(prev => ({ ...prev, [cat]: !prev[cat] }));
   };
+
+  const modeConfig = MODE_CONFIG[settings.mode] || MODE_CONFIG.lab;
 
   return (
     <div className="flex h-screen bg-void" data-testid="dashboard">
-      <Sidebar 
+      <Sidebar
         selectedCategory={selectedCategory}
         setSelectedCategory={setSelectedCategory}
         tools={tools}
-        categoryLabels={categoryLabels}
-        stealthMode={stealthMode}
-        setStealthMode={setStealthMode}
+        categoryLabels={CATEGORY_LABELS}
+        settings={settings}
+        visibleCategories={getVisibleCategories()}
       />
-      
+
       <div className="flex-1 flex flex-col md:ml-64">
-        <Header 
+        <Header
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
-          stealthMode={stealthMode}
+          settings={settings}
+          modeConfig={modeConfig}
+          onSettingsClick={() => { setSettingsOpen(true); setNotificationsOpen(false); }}
+          onNotificationsClick={() => { setNotificationsOpen(true); setSettingsOpen(false); }}
         />
-        
-        <ScrollArea className="flex-1 p-6">
+
+        <ScrollArea className="flex-1 p-4 md:p-6">
           <div className="max-w-7xl mx-auto">
-            {/* Banner */}
-            <div className="mb-8 p-6 border border-border bg-surface relative overflow-hidden" data-testid="welcome-banner">
-              <div className="absolute inset-0 bg-gradient-to-r from-cyan/5 to-purple/5"></div>
-              <div className="relative z-10">
-                <h1 className="font-heading text-3xl sm:text-4xl font-black text-white mb-2">
-                  YN <span className="text-cyan text-glow-cyan">CYBER</span> TOOLKIT
-                </h1>
-                <p className="text-muted-foreground text-sm font-mono">
-                  ARGUS LITE // {getAllTools().length} SECURITY TOOLS LOADED // 
-                  <span className={stealthMode ? "text-neon-green" : "text-neon-red"}> {stealthMode ? "STEALTH ACTIVE" : "NORMAL MODE"}</span>
+            {/* Overview Panel */}
+            <div className="mb-6 grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="overview-panel">
+              <div className="p-4 border border-cyan/30 bg-cyan/5">
+                <div className="flex items-center gap-2 mb-2">
+                  <Shield className="w-4 h-4 text-cyan" />
+                  <span className="text-[10px] font-mono text-cyan uppercase">System Mode</span>
+                </div>
+                <p className={`font-heading text-lg font-bold ${modeConfig.color}`}>{modeConfig.label}</p>
+                <p className="text-[10px] text-muted-foreground font-mono mt-1">
+                  {settings.safe_simulation ? "SAFE SIMULATION ONLY" : "UNRESTRICTED"}
                 </p>
+              </div>
+              <div className="p-4 border border-border bg-surface">
+                <div className="flex items-center gap-2 mb-2">
+                  <Target className="w-4 h-4 text-purple" />
+                  <span className="text-[10px] font-mono text-muted-foreground uppercase">Tools Used</span>
+                </div>
+                <p className="font-heading text-lg font-bold text-white">{overview?.unique_tools_used || 0}<span className="text-muted-foreground text-sm">/{getAllTools().length}</span></p>
+              </div>
+              <div className="p-4 border border-border bg-surface">
+                <div className="flex items-center gap-2 mb-2">
+                  <Activity className="w-4 h-4 text-neon-green" />
+                  <span className="text-[10px] font-mono text-muted-foreground uppercase">Total Scans</span>
+                </div>
+                <p className="font-heading text-lg font-bold text-white">{overview?.total_scans || 0}</p>
+              </div>
+              <div className="p-4 border border-border bg-surface">
+                <div className="flex items-center gap-2 mb-2">
+                  <BarChart3 className="w-4 h-4 text-neon-yellow" />
+                  <span className="text-[10px] font-mono text-muted-foreground uppercase">Skill Progress</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-2 bg-void border border-border overflow-hidden">
+                    <div className="h-full bg-neon-green transition-all duration-1000" style={{ width: `${overview?.skill_progress || 0}%` }} />
+                  </div>
+                  <span className="text-xs font-mono text-neon-green font-bold">{overview?.skill_progress || 0}%</span>
+                </div>
               </div>
             </div>
 
-            {loading ? (
-              <div className="flex items-center justify-center h-64">
-                <div className="text-cyan animate-pulse-glow font-mono">LOADING MODULES...</div>
-              </div>
-            ) : selectedCategory === "all" && !searchQuery ? (
-              // Show all categories
-              Object.entries(tools).map(([category, toolList]) => (
-                <div key={category} className="mb-8" data-testid={`category-${category}`}>
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className={`w-2 h-2 ${getCategoryColor(category)}`}></div>
-                    <h2 className="font-heading text-lg font-bold text-white tracking-wide">
-                      {categoryLabels[category] || category.toUpperCase()}
-                    </h2>
-                    <span className="text-xs text-muted-foreground font-mono">({toolList.length})</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {toolList.map((tool, idx) => (
-                      <ToolCard 
-                        key={tool.id}
-                        tool={tool}
-                        category={category}
-                        index={idx}
-                        onClick={() => handleToolClick(tool)}
-                      />
-                    ))}
-                  </div>
+            {/* Safety Banner */}
+            <div className="mb-6 p-3 border border-neon-green/30 bg-neon-green/5 flex items-center gap-3" data-testid="safety-banner">
+              <Shield className="w-4 h-4 text-neon-green flex-shrink-0" />
+              <p className="text-[11px] text-neon-green/80 font-mono">
+                SIMULATED ENVIRONMENT ONLY — This toolkit does not interact with real systems or external targets. All tools are for cybersecurity education.
+              </p>
+            </div>
+
+            {/* Recent Activity (compact) */}
+            {overview?.recent_activity?.length > 0 && (
+              <div className="mb-6 p-4 border border-border bg-surface" data-testid="recent-activity">
+                <div className="flex items-center gap-2 mb-3">
+                  <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                  <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">Recent Activity</span>
                 </div>
-              ))
-            ) : (
-              // Show filtered results (category or search)
-              <div className="mb-8">
-                <div className="flex items-center gap-3 mb-4">
-                  {searchQuery ? (
-                    <>
-                      <h2 className="font-heading text-lg font-bold text-white">
-                        SEARCH RESULTS: "{searchQuery}"
-                      </h2>
-                      <span className="text-xs text-muted-foreground font-mono">({getFilteredTools().length} found)</span>
-                    </>
-                  ) : (
-                    <>
-                      <div className={`w-2 h-2 ${getCategoryColor(selectedCategory)}`}></div>
-                      <h2 className="font-heading text-lg font-bold text-white tracking-wide">
-                        {categoryLabels[selectedCategory] || selectedCategory.toUpperCase()}
-                      </h2>
-                      <span className="text-xs text-muted-foreground font-mono">({getFilteredTools().length})</span>
-                    </>
-                  )}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {getFilteredTools().map((tool, idx) => (
-                    <ToolCard 
-                      key={tool.id}
-                      tool={tool}
-                      category={tool.category}
-                      index={idx}
-                      onClick={() => handleToolClick(tool)}
-                    />
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {overview.recent_activity.slice(0, 5).map((a, i) => (
+                    <div key={i} className="flex-shrink-0 px-3 py-1.5 bg-void border border-border text-[10px] font-mono text-muted-foreground">
+                      <span className="text-cyan">{a.tool_name || a.action}</span>
+                      {a.target && <span className="ml-1 text-muted-foreground/60">({a.target?.slice(0, 20)})</span>}
+                    </div>
                   ))}
                 </div>
               </div>
             )}
 
-            {/* Footer */}
-            <div className="mt-12 pt-6 border-t border-border text-center">
-              <p className="text-xs text-muted-foreground font-mono">
-                YN CYBER TOOLKIT v2.0 // EDUCATIONAL PURPOSES ONLY // DO NOT USE ON UNAUTHORIZED SYSTEMS
+            {/* Tools Grid */}
+            {loading ? (
+              <div className="flex items-center justify-center h-64">
+                <div className="text-cyan animate-pulse-glow font-mono">LOADING MODULES...</div>
+              </div>
+            ) : searchQuery ? (
+              <div className="mb-8">
+                <h2 className="font-heading text-base font-bold text-white mb-4">
+                  RESULTS: "{searchQuery}" <span className="text-muted-foreground text-xs font-mono">({getFilteredTools().length})</span>
+                </h2>
+                <div className={`grid gap-3 ${settings.compact_view ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'}`}>
+                  {getFilteredTools().map((tool, i) => (
+                    <ToolCard key={tool.id} tool={tool} category={tool.category} index={i} onClick={() => handleToolClick(tool)} compact={settings.compact_view} mode={settings.mode} />
+                  ))}
+                </div>
+              </div>
+            ) : selectedCategory !== "all" ? (
+              <div className="mb-8">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className={`w-2 h-2 ${CATEGORY_COLORS[selectedCategory] || 'bg-cyan'}`} />
+                  <h2 className="font-heading text-base font-bold text-white">{CATEGORY_LABELS[selectedCategory]}</h2>
+                  <span className="text-xs text-muted-foreground font-mono">({getFilteredTools().length})</span>
+                </div>
+                <div className={`grid gap-3 ${settings.compact_view ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'}`}>
+                  {getFilteredTools().map((tool, i) => (
+                    <ToolCard key={tool.id} tool={tool} category={tool.category} index={i} onClick={() => handleToolClick(tool)} compact={settings.compact_view} mode={settings.mode} />
+                  ))}
+                </div>
+              </div>
+            ) : (
+              getVisibleCategories().map(cat => {
+                const list = tools[cat] || [];
+                const isCollapsed = collapsedCategories[cat];
+                return (
+                  <div key={cat} className="mb-6" data-testid={`category-${cat}`}>
+                    <button onClick={() => toggleCategory(cat)} className="flex items-center gap-3 mb-3 w-full text-left group" data-testid={`toggle-${cat}`}>
+                      {isCollapsed ? <ChevronRight className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+                      <div className={`w-2 h-2 ${CATEGORY_COLORS[cat]}`} />
+                      <h2 className="font-heading text-sm font-bold text-white tracking-wide group-hover:text-cyan transition-colors">{CATEGORY_LABELS[cat]}</h2>
+                      <span className="text-[10px] text-muted-foreground font-mono">({list.length})</span>
+                      <span className="text-[9px] text-muted-foreground/50 font-mono ml-auto hidden sm:inline">SIMULATION ONLY</span>
+                    </button>
+                    {!isCollapsed && (
+                      <div className={`grid gap-3 ${settings.compact_view ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'}`}>
+                        {list.map((tool, i) => (
+                          <ToolCard key={tool.id} tool={tool} category={cat} index={i} onClick={() => handleToolClick(tool)} compact={settings.compact_view} mode={settings.mode} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+
+            <div className="mt-8 pt-4 border-t border-border text-center">
+              <p className="text-[10px] text-muted-foreground font-mono">
+                YN CYBER TOOLKIT v2.0 // EDUCATIONAL PURPOSES ONLY // SIMULATED ENVIRONMENT
               </p>
             </div>
           </div>
         </ScrollArea>
       </div>
+
+      {/* Settings Panel */}
+      {settingsOpen && <SettingsPanel settings={settings} onUpdate={updateSettings} onClose={() => setSettingsOpen(false)} />}
+      {/* Notifications Panel */}
+      {notificationsOpen && <NotificationsPanel onClose={() => setNotificationsOpen(false)} />}
     </div>
   );
 }

@@ -2935,6 +2935,106 @@ async def list_tools():
 async def root():
     return {"message": "YN Cyber Toolkit API", "version": "2.0"}
 
+# ========== USER SETTINGS ==========
+
+class UserSettings(BaseModel):
+    mode: Optional[str] = None  # beginner, learning, lab, expert
+    safe_simulation: Optional[bool] = None
+    ethical_confirmation: Optional[bool] = None
+    audit_logging: Optional[bool] = None
+    theme: Optional[str] = None  # dark, cyber, light
+    animation_intensity: Optional[str] = None  # low, medium, high
+    compact_view: Optional[bool] = None
+    enabled_categories: Optional[dict] = None
+    notification_prefs: Optional[dict] = None
+
+@api_router.get("/settings")
+async def get_user_settings(user: dict = Depends(get_current_user)):
+    settings = await db.user_settings.find_one({"user_id": user["id"]}, {"_id": 0})
+    if not settings:
+        settings = {
+            "user_id": user["id"],
+            "mode": "lab",
+            "safe_simulation": True,
+            "ethical_confirmation": True,
+            "audit_logging": True,
+            "theme": "cyber",
+            "animation_intensity": "medium",
+            "compact_view": False,
+            "enabled_categories": {"osint": True, "exploitation": True, "stress": True, "phishing": True, "advanced": True},
+            "notification_prefs": {"tool_alerts": True, "learning_tips": True, "risk_warnings": True, "activity_summary": True}
+        }
+        await db.user_settings.insert_one({**settings, "user_id": user["id"]})
+        settings.pop("user_id", None)
+    settings.pop("user_id", None)
+    return settings
+
+@api_router.put("/settings")
+async def update_user_settings(updates: UserSettings, user: dict = Depends(get_current_user)):
+    update_dict = {k: v for k, v in updates.dict().items() if v is not None}
+    if not update_dict:
+        return {"message": "No changes"}
+    await db.user_settings.update_one(
+        {"user_id": user["id"]},
+        {"$set": update_dict},
+        upsert=True
+    )
+    return {"message": "Settings updated", "updated": list(update_dict.keys())}
+
+# ========== NOTIFICATIONS ==========
+
+@api_router.get("/notifications")
+async def get_notifications(user: dict = Depends(get_current_user)):
+    notifs = await db.notifications.find(
+        {"user_id": user["id"]},
+        {"_id": 0}
+    ).sort("timestamp", -1).limit(30).to_list(30)
+    unread = sum(1 for n in notifs if not n.get("read"))
+    return {"notifications": notifs, "unread_count": unread}
+
+@api_router.post("/notifications/read")
+async def mark_notifications_read(user: dict = Depends(get_current_user)):
+    await db.notifications.update_many(
+        {"user_id": user["id"], "read": False},
+        {"$set": {"read": True}}
+    )
+    return {"message": "All notifications marked as read"}
+
+@api_router.get("/dashboard/overview")
+async def dashboard_overview(user: dict = Depends(get_current_user)):
+    """Get dashboard overview data — system status, recent activity, skill progress"""
+    # Recent activity (last 10 actions)
+    recent = await db.activity_logs.find(
+        {"user_id": user["id"]},
+        {"_id": 0}
+    ).sort("timestamp", -1).limit(10).to_list(10)
+    # Tool usage stats
+    pipeline = [
+        {"$match": {"user_id": user["id"], "action": "tool_execute"}},
+        {"$group": {"_id": "$tool_name", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1}},
+        {"$limit": 5}
+    ]
+    top_tools = await db.activity_logs.aggregate(pipeline).to_list(5)
+    total_scans = await db.activity_logs.count_documents({"user_id": user["id"], "action": "tool_execute"})
+    # Unique tools used
+    unique_tools = await db.activity_logs.distinct("tool_name", {"user_id": user["id"], "action": "tool_execute"})
+    total_available = 48
+    skill_progress = min(100, int((len(unique_tools) / total_available) * 100))
+    # Categories explored
+    category_map = {"username-search": "osint", "email-lookup": "osint", "sqli-test": "exploitation", "xss-scan": "exploitation", "homoglyph": "phishing", "ai-copilot": "advanced"}
+    cats_explored = set()
+    for t in unique_tools:
+        cats_explored.add(category_map.get(t, "osint"))
+    return {
+        "total_scans": total_scans,
+        "unique_tools_used": len(unique_tools),
+        "skill_progress": skill_progress,
+        "categories_explored": len(cats_explored),
+        "top_tools": [{"tool": t["_id"], "count": t["count"]} for t in top_tools],
+        "recent_activity": recent[:5],
+    }
+
 app.include_router(api_router)
 
 # CORS - Allow frontend

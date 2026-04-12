@@ -1,24 +1,18 @@
 import { useState } from "react";
-import { Search, Menu, X, Shield, Bell, Settings } from "lucide-react";
+import { Search, Menu, Bell, Settings, Shield } from "lucide-react";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "./ui/sheet";
 import MobileSidebar from "./MobileSidebar";
 
-export default function Header({ searchQuery, setSearchQuery, stealthMode }) {
+export default function Header({ searchQuery, setSearchQuery, settings, modeConfig, onSettingsClick, onNotificationsClick }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <header className="h-16 border-b border-border bg-void/80 backdrop-blur-md sticky top-0 z-30 flex items-center px-4 md:px-6" data-testid="header">
-      {/* Mobile menu button */}
+    <header className="h-14 border-b border-border bg-void/80 backdrop-blur-md sticky top-0 z-30 flex items-center px-4 md:px-6" data-testid="header">
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <SheetTrigger asChild>
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            className="md:hidden text-muted-foreground hover:text-cyan mr-2"
-            data-testid="mobile-menu-button"
-          >
+          <Button variant="ghost" size="icon" className="md:hidden text-muted-foreground hover:text-cyan mr-2" data-testid="mobile-menu-button">
             <Menu className="w-5 h-5" />
           </Button>
         </SheetTrigger>
@@ -42,40 +36,44 @@ export default function Header({ searchQuery, setSearchQuery, stealthMode }) {
         </div>
       </div>
 
-      {/* Right side */}
       <div className="flex items-center gap-2 ml-4">
-        {/* Status indicator */}
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-surface border border-border">
-          <div className={`w-2 h-2 rounded-full ${stealthMode ? 'bg-neon-green animate-pulse' : 'bg-cyan'}`}></div>
-          <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider">
-            {stealthMode ? 'STEALTH' : 'ONLINE'}
+        {/* Mode badge */}
+        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-surface border border-border" data-testid="mode-badge">
+          <div className={`w-2 h-2 rounded-full ${modeConfig?.color?.replace('text-', 'bg-') || 'bg-cyan'}`} />
+          <span className={`text-[10px] font-mono uppercase tracking-wider ${modeConfig?.color || 'text-cyan'}`}>
+            {modeConfig?.label || 'LAB'}
           </span>
         </div>
 
+        {/* Safety indicator */}
+        {settings?.safe_simulation && (
+          <div className="hidden lg:flex items-center gap-1.5 px-2 py-1.5 border border-neon-green/30 bg-neon-green/5">
+            <Shield className="w-3 h-3 text-neon-green" />
+            <span className="text-[9px] font-mono text-neon-green">SAFE</span>
+          </div>
+        )}
+
         {/* Notifications */}
-        <Button 
-          variant="ghost" 
-          size="icon" 
+        <Button
+          variant="ghost"
+          size="icon"
           className="text-muted-foreground hover:text-cyan h-9 w-9"
+          onClick={onNotificationsClick}
           data-testid="notifications-button"
         >
           <Bell className="w-4 h-4" />
         </Button>
 
         {/* Settings */}
-        <Button 
-          variant="ghost" 
-          size="icon" 
+        <Button
+          variant="ghost"
+          size="icon"
           className="text-muted-foreground hover:text-cyan h-9 w-9"
+          onClick={onSettingsClick}
           data-testid="settings-button"
         >
           <Settings className="w-4 h-4" />
         </Button>
-
-        {/* User avatar */}
-        <div className="w-8 h-8 bg-purple/20 border border-purple/50 flex items-center justify-center ml-2">
-          <Shield className="w-4 h-4 text-purple" />
-        </div>
       </div>
     </header>
   );

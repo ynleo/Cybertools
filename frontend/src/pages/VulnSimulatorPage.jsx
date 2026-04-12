@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
+import { updateToolStats } from "../utils/statsTracker";
 import { 
   ArrowLeft, Play, Bug, ShieldAlert, ShieldCheck, AlertTriangle, 
   CheckCircle, XCircle, Loader2, Shield
@@ -56,6 +57,7 @@ export default function VulnSimulatorPage() {
       }, { withCredentials: true });
       
       setResults(response.data.results);
+      updateToolStats("vuln-simulator");
       toast.success("Vulnerability scan completed!");
     } catch (error) {
       toast.error("Scan failed");

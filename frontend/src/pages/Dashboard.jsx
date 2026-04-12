@@ -7,8 +7,9 @@ import Header from "../components/Header";
 import ToolCard from "../components/ToolCard";
 import SettingsPanel from "../components/SettingsPanel";
 import NotificationsPanel from "../components/NotificationsPanel";
+import { getToolStats } from "../utils/statsTracker";
 import { ScrollArea } from "../components/ui/scroll-area";
-import { ChevronDown, ChevronRight, Activity, Target, BarChart3, Shield, Clock } from "lucide-react";
+import { ChevronDown, ChevronRight, Activity, Target, BarChart3, Shield, Clock, BookOpen } from "lucide-react";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -43,12 +44,31 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState({ mode: "lab", safe_simulation: true, ethical_confirmation: true, theme: "cyber", animation_intensity: "medium", compact_view: false, enabled_categories: { osint: true, exploitation: true, stress: true, phishing: true, advanced: true } });
   const [overview, setOverview] = useState(null);
+  const [localStats, setLocalStats] = useState({ toolsUsed: [], totalScans: 0 });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [collapsedCategories, setCollapsedCategories] = useState({});
   const navigate = useNavigate();
 
-  useEffect(() => { fetchTools(); fetchSettings(); fetchOverview(); }, []);
+  useEffect(() => { fetchTools(); fetchSettings(); fetchOverview(); loadLocalStats(); }, []);
+
+  const loadLocalStats = () => {
+    try {
+      setLocalStats(getToolStats());
+    } catch (e) { /* use defaults */ }
+  };
+
+  const getMergedStats = () => {
+    const backendScans = overview?.total_scans || 0;
+    const backendUnique = overview?.unique_tools_used || 0;
+    const localScans = localStats.totalScans || 0;
+    const localUnique = Array.isArray(localStats.toolsUsed) ? localStats.toolsUsed.length : 0;
+    const totalTools = getAllTools().length || 48;
+    const scans = Math.max(backendScans, localScans);
+    const unique = Math.max(backendUnique, localUnique);
+    const progress = Math.min(100, Math.round((unique / totalTools) * 100));
+    return { scans, unique, progress, totalTools };
+  };
 
   const fetchTools = async () => {
     try {
@@ -148,6 +168,7 @@ export default function Dashboard() {
         <ScrollArea className="flex-1 p-4 md:p-6">
           <div className="max-w-7xl mx-auto">
             {/* Overview Panel */}
+            {(() => { const ms = getMergedStats(); return (
             <div className="mb-6 grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="overview-panel">
               <div className="p-4 border border-cyan/30 bg-cyan/5">
                 <div className="flex items-center gap-2 mb-2">
@@ -159,33 +180,34 @@ export default function Dashboard() {
                   {settings.safe_simulation ? "SAFE SIMULATION ONLY" : "UNRESTRICTED"}
                 </p>
               </div>
-              <div className="p-4 border border-border bg-surface">
+              <div className="p-4 border border-border bg-surface" data-testid="tools-used-stat">
                 <div className="flex items-center gap-2 mb-2">
                   <Target className="w-4 h-4 text-purple" />
                   <span className="text-[10px] font-mono text-muted-foreground uppercase">Tools Used</span>
                 </div>
-                <p className="font-heading text-lg font-bold text-white">{overview?.unique_tools_used || 0}<span className="text-muted-foreground text-sm">/{getAllTools().length}</span></p>
+                <p className="font-heading text-lg font-bold text-white">{ms.unique}<span className="text-muted-foreground text-sm">/{ms.totalTools}</span></p>
               </div>
-              <div className="p-4 border border-border bg-surface">
+              <div className="p-4 border border-border bg-surface" data-testid="total-scans-stat">
                 <div className="flex items-center gap-2 mb-2">
                   <Activity className="w-4 h-4 text-neon-green" />
                   <span className="text-[10px] font-mono text-muted-foreground uppercase">Total Scans</span>
                 </div>
-                <p className="font-heading text-lg font-bold text-white">{overview?.total_scans || 0}</p>
+                <p className="font-heading text-lg font-bold text-white">{ms.scans}</p>
               </div>
-              <div className="p-4 border border-border bg-surface">
+              <div className="p-4 border border-border bg-surface" data-testid="skill-progress-stat">
                 <div className="flex items-center gap-2 mb-2">
                   <BarChart3 className="w-4 h-4 text-neon-yellow" />
                   <span className="text-[10px] font-mono text-muted-foreground uppercase">Skill Progress</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="flex-1 h-2 bg-void border border-border overflow-hidden">
-                    <div className="h-full bg-neon-green transition-all duration-1000" style={{ width: `${overview?.skill_progress || 0}%` }} />
+                    <div className="h-full bg-neon-green transition-all duration-1000" style={{ width: `${ms.progress}%` }} />
                   </div>
-                  <span className="text-xs font-mono text-neon-green font-bold">{overview?.skill_progress || 0}%</span>
+                  <span className="text-xs font-mono text-neon-green font-bold">{ms.progress}%</span>
                 </div>
               </div>
             </div>
+            ); })()}
 
             {/* Safety Banner */}
             <div className="mb-6 p-3 border border-neon-green/30 bg-neon-green/5 flex items-center justify-between" data-testid="safety-banner">
@@ -195,14 +217,24 @@ export default function Dashboard() {
                   SIMULATED ENVIRONMENT ONLY — Educational cybersecurity toolkit
                 </p>
               </div>
-              <button
-                onClick={() => navigate('/compare')}
-                className="flex items-center gap-1.5 px-3 py-1 border border-cyan/40 text-[10px] font-mono text-cyan hover:bg-cyan/10 transition-colors flex-shrink-0"
-                data-testid="compare-link"
-              >
-                <BarChart3 className="w-3 h-3" />
-                COMPARE MODE
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => navigate('/learning-labs')}
+                  className="flex items-center gap-1.5 px-3 py-1 border border-neon-yellow/40 text-[10px] font-mono text-neon-yellow hover:bg-neon-yellow/10 transition-colors flex-shrink-0"
+                  data-testid="learning-labs-link"
+                >
+                  <BookOpen className="w-3 h-3" />
+                  LEARNING LABS
+                </button>
+                <button
+                  onClick={() => navigate('/compare')}
+                  className="flex items-center gap-1.5 px-3 py-1 border border-cyan/40 text-[10px] font-mono text-cyan hover:bg-cyan/10 transition-colors flex-shrink-0"
+                  data-testid="compare-link"
+                >
+                  <BarChart3 className="w-3 h-3" />
+                  COMPARE MODE
+                </button>
+              </div>
             </div>
 
             {/* Recent Activity (compact) */}

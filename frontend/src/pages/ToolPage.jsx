@@ -26,6 +26,8 @@ import { Textarea } from "../components/ui/textarea";
 import { ScrollArea } from "../components/ui/scroll-area";
 import { Badge } from "../components/ui/badge";
 
+import { updateToolStats } from "../utils/statsTracker";
+
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
@@ -112,6 +114,7 @@ export default function ToolPage() {
       
       setResults(response.data);
       setHistory(prev => [response.data, ...prev.slice(0, 9)]);
+      updateToolStats(toolId);
       toast.success("Scan completed!");
     } catch (error) {
       console.error("Error running tool:", error);

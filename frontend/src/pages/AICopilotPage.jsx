@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
+import { updateToolStats } from "../utils/statsTracker";
 import { 
   ArrowLeft, Bot, Send, Shield, AlertTriangle, Info, Loader2,
   MessageSquarePlus, Sparkles, ShieldAlert
@@ -60,6 +61,7 @@ export default function AICopilotPage() {
       }, { withCredentials: true });
       
       setMessages(prev => [...prev, { type: 'ai', content: response.data.response }]);
+      updateToolStats("ai-copilot");
     } catch (error) {
       setMessages(prev => [...prev, { 
         type: 'ai', 

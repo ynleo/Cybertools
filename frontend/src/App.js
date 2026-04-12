@@ -14,6 +14,7 @@ import EncryptionLabPage from "./pages/EncryptionLabPage";
 import ControlCenterPage from "./pages/ControlCenterPage";
 import FraudDetectorPage from "./pages/FraudDetectorPage";
 import ComparePage from "./pages/ComparePage";
+import LearningLabsPage from "./pages/LearningLabsPage";
 import { Toaster } from "./components/ui/sonner";
 import { Loader2 } from "lucide-react";
 
@@ -121,6 +122,11 @@ function AppRoutes() {
       <Route path="/compare" element={
         <ProtectedRoute>
           <ComparePage />
+        </ProtectedRoute>
+      } />
+      <Route path="/learning-labs" element={
+        <ProtectedRoute>
+          <LearningLabsPage />
         </ProtectedRoute>
       } />
     </Routes>

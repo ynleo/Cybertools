@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
+import { updateToolStats } from "../utils/statsTracker";
 import { 
   ArrowLeft, 
   Play, 
@@ -94,6 +95,7 @@ export default function DeepLinkScannerPage() {
       }, { withCredentials: true });
       
       setResults(response.data.results);
+      updateToolStats("deep-link-scanner");
       toast.success("Scan completed!");
     } catch (error) {
       console.error("Error scanning URL:", error);

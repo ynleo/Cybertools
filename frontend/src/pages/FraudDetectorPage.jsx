@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
+import { updateToolStats } from "../utils/statsTracker";
 import { 
   ArrowLeft, UserX, AlertTriangle, Shield, ShieldAlert, 
   Play, Loader2, CheckCircle, XCircle, Mail
@@ -33,6 +34,7 @@ export default function FraudDetectorPage() {
       }, { withCredentials: true });
       
       setResults(response.data.results);
+      updateToolStats("fraud-detector");
       toast.success("Analysis complete!");
     } catch (error) {
       toast.error("Analysis failed");

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
+import { updateToolStats } from "../utils/statsTracker";
 import { 
   ArrowLeft, Lock, Unlock, Key, Copy, Play, 
   Shield, AlertTriangle, Info, Loader2
@@ -46,6 +47,7 @@ export default function EncryptionLabPage() {
       }, { withCredentials: true });
       
       setResults(response.data.results);
+      updateToolStats("encryption-lab");
       toast.success("Processing complete!");
     } catch (error) {
       toast.error("Processing failed");

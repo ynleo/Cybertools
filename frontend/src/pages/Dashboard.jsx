@@ -45,12 +45,13 @@ export default function Dashboard() {
   const [settings, setSettings] = useState({ mode: "lab", safe_simulation: true, ethical_confirmation: true, theme: "cyber", animation_intensity: "medium", compact_view: false, enabled_categories: { osint: true, exploitation: true, stress: true, phishing: true, advanced: true } });
   const [overview, setOverview] = useState(null);
   const [localStats, setLocalStats] = useState({ toolsUsed: [], totalScans: 0 });
+  const [dbStats, setDbStats] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [collapsedCategories, setCollapsedCategories] = useState({});
   const navigate = useNavigate();
 
-  useEffect(() => { fetchTools(); fetchSettings(); fetchOverview(); loadLocalStats(); }, []);
+  useEffect(() => { fetchTools(); fetchSettings(); fetchOverview(); loadLocalStats(); fetchDbStats(); }, []);
 
   const loadLocalStats = () => {
     try {
@@ -58,14 +59,23 @@ export default function Dashboard() {
     } catch (e) { /* use defaults */ }
   };
 
+  const fetchDbStats = async () => {
+    try {
+      const { data } = await axios.get(`${API}/stats/me`, { withCredentials: true });
+      setDbStats(data);
+    } catch (e) { /* silent */ }
+  };
+
   const getMergedStats = () => {
     const backendScans = overview?.total_scans || 0;
     const backendUnique = overview?.unique_tools_used || 0;
     const localScans = localStats.totalScans || 0;
     const localUnique = Array.isArray(localStats.toolsUsed) ? localStats.toolsUsed.length : 0;
+    const mongoScans = dbStats?.total_scans || 0;
+    const mongoUnique = dbStats?.tools_used || 0;
     const totalTools = getAllTools().length || 48;
-    const scans = Math.max(backendScans, localScans);
-    const unique = Math.max(backendUnique, localUnique);
+    const scans = Math.max(backendScans, localScans, mongoScans);
+    const unique = Math.max(backendUnique, localUnique, mongoUnique);
     const progress = Math.min(100, Math.round((unique / totalTools) * 100));
     return { scans, unique, progress, totalTools };
   };

@@ -3035,20 +3035,124 @@ async def dashboard_overview(user: dict = Depends(get_current_user)):
         "recent_activity": recent[:5],
     }
 
+# ========== PERSISTENT STATS & LAB PROGRESS ==========
+
+@api_router.get("/stats/me")
+async def get_my_stats(user: dict = Depends(get_current_user)):
+    """Get per-user persistent stats from MongoDB"""
+    user_stats = await db.user_stats.find_one({"user_id": user["id"]}, {"_id": 0})
+    if not user_stats:
+        # Calculate from activity logs as initial seed
+        total_scans = await db.activity_logs.count_documents({"user_id": user["id"], "action": "tool_execute"})
+        unique_tools = await db.activity_logs.distinct("tool_name", {"user_id": user["id"], "action": "tool_execute"})
+        user_stats = {
+            "user_id": user["id"],
+            "tools_used": list(unique_tools),
+            "total_scans": total_scans,
+            "labs_completed": [],
+            "hours_logged": 0,
+            "last_updated": datetime.now(timezone.utc).isoformat()
+        }
+        await db.user_stats.insert_one({**user_stats})
+    return {
+        "tools_used": len(user_stats.get("tools_used", [])),
+        "tools_used_list": user_stats.get("tools_used", []),
+        "total_scans": user_stats.get("total_scans", 0),
+        "labs_completed": user_stats.get("labs_completed", []),
+        "hours_logged": user_stats.get("hours_logged", 0),
+        "last_updated": user_stats.get("last_updated")
+    }
+
+@api_router.post("/stats/track-scan")
+async def track_scan(request: Request, user: dict = Depends(get_current_user)):
+    """Track a tool scan — called by frontend after successful execution"""
+    body = await request.json()
+    tool_id = body.get("tool_id")
+    if not tool_id:
+        raise HTTPException(status_code=400, detail="tool_id required")
+
+    await db.user_stats.update_one(
+        {"user_id": user["id"]},
+        {
+            "$inc": {"total_scans": 1},
+            "$addToSet": {"tools_used": tool_id},
+            "$set": {"last_updated": datetime.now(timezone.utc).isoformat()}
+        },
+        upsert=True
+    )
+    # Fetch updated to return
+    updated = await db.user_stats.find_one({"user_id": user["id"]}, {"_id": 0})
+    return {
+        "tools_used": len(updated.get("tools_used", [])),
+        "total_scans": updated.get("total_scans", 0)
+    }
+
+@api_router.get("/stats/lab-progress")
+async def get_lab_progress(user: dict = Depends(get_current_user)):
+    """Get user's lab completion progress"""
+    user_stats = await db.user_stats.find_one({"user_id": user["id"]}, {"_id": 0})
+    return {
+        "completed_labs": user_stats.get("labs_completed", []) if user_stats else [],
+        "hours_logged": user_stats.get("hours_logged", 0) if user_stats else 0
+    }
+
+@api_router.post("/stats/lab-toggle")
+async def toggle_lab_completion(request: Request, user: dict = Depends(get_current_user)):
+    """Toggle a lab project as completed or uncompleted"""
+    body = await request.json()
+    lab_id = body.get("lab_id")
+    completed = body.get("completed", True)
+    hours = body.get("hours", 0)
+
+    if not lab_id:
+        raise HTTPException(status_code=400, detail="lab_id required")
+
+    # Ensure user_stats exists
+    existing = await db.user_stats.find_one({"user_id": user["id"]})
+    if not existing:
+        await db.user_stats.insert_one({
+            "user_id": user["id"],
+            "tools_used": [],
+            "total_scans": 0,
+            "labs_completed": [],
+            "hours_logged": 0,
+            "last_updated": datetime.now(timezone.utc).isoformat()
+        })
+
+    if completed:
+        await db.user_stats.update_one(
+            {"user_id": user["id"]},
+            {
+                "$addToSet": {"labs_completed": lab_id},
+                "$inc": {"hours_logged": hours},
+                "$set": {"last_updated": datetime.now(timezone.utc).isoformat()}
+            }
+        )
+    else:
+        await db.user_stats.update_one(
+            {"user_id": user["id"]},
+            {
+                "$pull": {"labs_completed": lab_id},
+                "$set": {"last_updated": datetime.now(timezone.utc).isoformat()}
+            }
+        )
+
+    updated = await db.user_stats.find_one({"user_id": user["id"]}, {"_id": 0})
+    return {
+        "completed_labs": updated.get("labs_completed", []),
+        "hours_logged": updated.get("hours_logged", 0)
+    }
+
 # ========== ADMIN: Tool Manager ==========
 
 @api_router.get("/admin/tool-config")
-async def get_tool_config(user: dict = Depends(get_current_user)):
-    if user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+async def get_tool_config(user: dict = Depends(get_admin_user)):
     config = await db.tool_config.find({}, {"_id": 0}).to_list(100)
     config_map = {c["tool_id"]: c for c in config}
     return config_map
 
 @api_router.put("/admin/tool-config/{tool_id}")
-async def update_tool_config(tool_id: str, request: Request, user: dict = Depends(get_current_user)):
-    if user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+async def update_tool_config(tool_id: str, request: Request, user: dict = Depends(get_admin_user)):
     body = await request.json()
     enabled = body.get("enabled", True)
     await db.tool_config.update_one(

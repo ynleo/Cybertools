@@ -13,6 +13,7 @@ import ThreatDashboardPage from "./pages/ThreatDashboardPage";
 import EncryptionLabPage from "./pages/EncryptionLabPage";
 import ControlCenterPage from "./pages/ControlCenterPage";
 import FraudDetectorPage from "./pages/FraudDetectorPage";
+import ComparePage from "./pages/ComparePage";
 import { Toaster } from "./components/ui/sonner";
 import { Loader2 } from "lucide-react";
 
@@ -115,6 +116,11 @@ function AppRoutes() {
       <Route path="/tool/fraud-detector" element={
         <ProtectedRoute>
           <FraudDetectorPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/compare" element={
+        <ProtectedRoute>
+          <ComparePage />
         </ProtectedRoute>
       } />
     </Routes>

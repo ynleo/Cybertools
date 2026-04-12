@@ -3059,6 +3059,171 @@ async def update_tool_config(tool_id: str, request: Request, user: dict = Depend
     await log_activity(user["id"], user["email"], "admin_tool_config", "admin", f"{'enabled' if enabled else 'disabled'} tool: {tool_id}")
     return {"tool_id": tool_id, "enabled": enabled}
 
+# ========== PDF REPORT GENERATION ==========
+from io import BytesIO
+from reportlab.lib.pagesizes import A4
+from reportlab.lib import colors as rl_colors
+from reportlab.lib.units import mm
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
+
+class PDFReportRequest(BaseModel):
+    tool_name: str
+    target: str
+    results: dict
+    timestamp: Optional[str] = None
+
+@api_router.post("/report/pdf")
+async def generate_pdf_report(req: PDFReportRequest, user: dict = Depends(get_optional_user)):
+    """Generate a professional PDF security report"""
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=20*mm, bottomMargin=20*mm, leftMargin=20*mm, rightMargin=20*mm)
+    styles = getSampleStyleSheet()
+
+    # Custom styles
+    title_style = ParagraphStyle('CustomTitle', parent=styles['Title'], fontSize=22, textColor=rl_colors.HexColor('#00e5ff'), spaceAfter=6)
+    subtitle_style = ParagraphStyle('CustomSubtitle', parent=styles['Normal'], fontSize=10, textColor=rl_colors.HexColor('#888888'), spaceAfter=12)
+    heading_style = ParagraphStyle('CustomHeading', parent=styles['Heading2'], fontSize=13, textColor=rl_colors.HexColor('#00e5ff'), spaceBefore=14, spaceAfter=6)
+    body_style = ParagraphStyle('CustomBody', parent=styles['Normal'], fontSize=9, textColor=rl_colors.HexColor('#cccccc'), leading=13)
+    key_style = ParagraphStyle('KeyStyle', parent=styles['Normal'], fontSize=9, textColor=rl_colors.HexColor('#00e5ff'), leading=13)
+    val_style = ParagraphStyle('ValStyle', parent=styles['Normal'], fontSize=9, textColor=rl_colors.HexColor('#ffffff'), leading=13, wordWrap='CJK')
+
+    story = []
+
+    # Header
+    story.append(Paragraph("YN CYBER TOOLKIT // ARGUS LITE", title_style))
+    story.append(Paragraph("SECURITY INTELLIGENCE REPORT", subtitle_style))
+    story.append(HRFlowable(width="100%", thickness=1, color=rl_colors.HexColor('#00e5ff')))
+    story.append(Spacer(1, 8*mm))
+
+    # Meta info
+    ts = req.timestamp or datetime.now(timezone.utc).isoformat()
+    meta_data = [
+        ["TOOL:", req.tool_name.upper()],
+        ["TARGET:", req.target[:80]],
+        ["GENERATED:", ts[:19].replace('T', ' ')],
+        ["ANALYST:", user.get("email", "anonymous") if user else "anonymous"],
+        ["CLASSIFICATION:", "SIMULATED / EDUCATIONAL"],
+    ]
+    meta_table = Table(meta_data, colWidths=[35*mm, 130*mm])
+    meta_table.setStyle(TableStyle([
+        ('TEXTCOLOR', (0, 0), (0, -1), rl_colors.HexColor('#00e5ff')),
+        ('TEXTCOLOR', (1, 0), (1, -1), rl_colors.HexColor('#ffffff')),
+        ('FONTSIZE', (0, 0), (-1, -1), 9),
+        ('FONTNAME', (0, 0), (0, -1), 'Courier-Bold'),
+        ('FONTNAME', (1, 0), (1, -1), 'Courier'),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+        ('TOPPADDING', (0, 0), (-1, -1), 3),
+    ]))
+    story.append(meta_table)
+    story.append(Spacer(1, 6*mm))
+    story.append(HRFlowable(width="100%", thickness=0.5, color=rl_colors.HexColor('#333333')))
+    story.append(Spacer(1, 4*mm))
+
+    # Results
+    story.append(Paragraph("ANALYSIS RESULTS", heading_style))
+
+    def render_value(val, depth=0):
+        """Convert any value to a safe PDF string"""
+        if isinstance(val, bool):
+            return "TRUE" if val else "FALSE"
+        if val is None:
+            return "N/A"
+        if isinstance(val, (int, float)):
+            return str(val)
+        if isinstance(val, list):
+            if not val:
+                return "(empty)"
+            items = []
+            for item in val[:15]:
+                if isinstance(item, dict):
+                    parts = [f"{k}: {render_value(v, depth+1)}" for k, v in item.items()]
+                    items.append(" | ".join(parts))
+                else:
+                    items.append(str(item)[:100])
+            return "\n".join(items)
+        if isinstance(val, dict):
+            parts = [f"{k}: {render_value(v, depth+1)}" for k, v in val.items()]
+            return "\n".join(parts)
+        return str(val)[:500]
+
+    results = req.results
+    table_data = []
+    for key, value in results.items():
+        rendered = render_value(value)
+        # Escape XML for reportlab
+        safe_key = key.replace('_', ' ').upper().replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+        safe_val = rendered.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('\n', '<br/>')
+        table_data.append([
+            Paragraph(safe_key, key_style),
+            Paragraph(safe_val, val_style)
+        ])
+
+    if table_data:
+        results_table = Table(table_data, colWidths=[40*mm, 125*mm])
+        results_table.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+            ('TOPPADDING', (0, 0), (-1, -1), 5),
+            ('LINEBELOW', (0, 0), (-1, -1), 0.5, rl_colors.HexColor('#222222')),
+        ]))
+        story.append(results_table)
+
+    # Footer
+    story.append(Spacer(1, 10*mm))
+    story.append(HRFlowable(width="100%", thickness=1, color=rl_colors.HexColor('#00e5ff')))
+    story.append(Spacer(1, 3*mm))
+    footer_style = ParagraphStyle('Footer', parent=styles['Normal'], fontSize=7, textColor=rl_colors.HexColor('#555555'), alignment=TA_CENTER)
+    story.append(Paragraph("YN CYBER TOOLKIT v2.0 // ARGUS LITE // EDUCATIONAL PURPOSES ONLY // SIMULATED ENVIRONMENT", footer_style))
+    story.append(Paragraph("This report was generated for cybersecurity training. No real systems were targeted.", footer_style))
+
+    doc.build(story)
+    buffer.seek(0)
+    pdf_bytes = buffer.getvalue()
+
+    filename = f"argus_report_{req.tool_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+    return Response(content=pdf_bytes, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+# ========== RESULT COMPARISON MODE ==========
+
+class ComparisonRequest(BaseModel):
+    tool_id: str
+    targets: List[str]
+
+@api_router.post("/tools/compare")
+async def compare_tool_results(req: ComparisonRequest, request: Request, user: dict = Depends(get_optional_user)):
+    """Run the same tool against multiple targets and return side-by-side results"""
+    import httpx
+    if len(req.targets) < 2:
+        raise HTTPException(status_code=400, detail="At least 2 targets required for comparison")
+    if len(req.targets) > 5:
+        raise HTTPException(status_code=400, detail="Maximum 5 targets for comparison")
+
+    results = []
+    async with httpx.AsyncClient(timeout=20) as client:
+        for target in req.targets:
+            try:
+                resp = await client.post(
+                    f"http://localhost:8001/api/tools/{req.tool_id}",
+                    json={"target": target},
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    results.append({"target": target, "status": "success", "data": data.get("results", data)})
+                else:
+                    results.append({"target": target, "status": "error", "error": f"HTTP {resp.status_code}"})
+            except Exception as e:
+                results.append({"target": target, "status": "error", "error": str(e)[:100]})
+
+    return {
+        "tool_id": req.tool_id,
+        "targets": req.targets,
+        "results": results,
+        "comparison_count": len(results),
+        "timestamp": datetime.now(timezone.utc).isoformat()
+    }
+
 app.include_router(api_router)
 
 # ========== WEBSOCKET: Live Threat Feed ==========

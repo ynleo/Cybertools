@@ -188,11 +188,21 @@ export default function Dashboard() {
             </div>
 
             {/* Safety Banner */}
-            <div className="mb-6 p-3 border border-neon-green/30 bg-neon-green/5 flex items-center gap-3" data-testid="safety-banner">
-              <Shield className="w-4 h-4 text-neon-green flex-shrink-0" />
-              <p className="text-[11px] text-neon-green/80 font-mono">
-                SIMULATED ENVIRONMENT ONLY — This toolkit does not interact with real systems or external targets. All tools are for cybersecurity education.
-              </p>
+            <div className="mb-6 p-3 border border-neon-green/30 bg-neon-green/5 flex items-center justify-between" data-testid="safety-banner">
+              <div className="flex items-center gap-3">
+                <Shield className="w-4 h-4 text-neon-green flex-shrink-0" />
+                <p className="text-[11px] text-neon-green/80 font-mono">
+                  SIMULATED ENVIRONMENT ONLY — Educational cybersecurity toolkit
+                </p>
+              </div>
+              <button
+                onClick={() => navigate('/compare')}
+                className="flex items-center gap-1.5 px-3 py-1 border border-cyan/40 text-[10px] font-mono text-cyan hover:bg-cyan/10 transition-colors flex-shrink-0"
+                data-testid="compare-link"
+              >
+                <BarChart3 className="w-3 h-3" />
+                COMPARE MODE
+              </button>
             </div>
 
             {/* Recent Activity (compact) */}

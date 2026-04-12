@@ -17,7 +17,8 @@ import {
   ShieldAlert,
   ShieldCheck,
   HelpCircle,
-  Search
+  Search,
+  FileText
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -138,6 +139,28 @@ export default function ToolPage() {
       a.click();
       URL.revokeObjectURL(url);
       toast.success("Results downloaded!");
+    }
+  };
+
+  const downloadPDF = async () => {
+    if (!results) return;
+    try {
+      toast.info("Generating PDF report...");
+      const response = await axios.post(`${API}/report/pdf`, {
+        tool_name: toolId,
+        target: results.target,
+        results: results.results,
+        timestamp: results.timestamp
+      }, { responseType: 'blob', withCredentials: true });
+      const url = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `argus_report_${toolId}_${Date.now()}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("PDF report downloaded!");
+    } catch (error) {
+      toast.error("Failed to generate PDF");
     }
   };
 
@@ -527,6 +550,16 @@ export default function ToolPage() {
                 </div>
                 {results && (
                   <div className="flex gap-2">
+                    <Button 
+                      variant="ghost" 
+                      size="icon" 
+                      onClick={downloadPDF}
+                      className="text-muted-foreground hover:text-neon-green h-8 w-8"
+                      data-testid="pdf-button"
+                      title="Download PDF Report"
+                    >
+                      <FileText className="w-4 h-4" />
+                    </Button>
                     <Button 
                       variant="ghost" 
                       size="icon" 

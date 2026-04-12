@@ -1633,45 +1633,177 @@ async def stress_test_simulate(input: ToolInput, request: Request, user: dict = 
     results = {"target": target, "requests_simulated": req_count, "cpu_load_percent": round(cpu, 1), "ram_usage_gb": round(ram, 2), "response_delay_ms": response_delay, "system_status": status_label, "warning": "SIMULATION ONLY — No real traffic was generated. All values are computed estimates."}
     return ToolResult(tool_name="stress-simulate", target=target, status="completed", results=results)
 
-# ========== PHISHING SIMULATION ==========
+# ========== PHISHING SIMULATION (Educational) ==========
 
 @api_router.post("/tools/homoglyph", response_model=ToolResult)
 async def homoglyph_generator(input: ToolInput, request: Request, user: dict = Depends(get_optional_user)):
     await execute_tool("homoglyph", input.target, request, user)
-    
-    domain = input.target
-    homoglyphs = {'a': 'а', 'e': 'е', 'o': 'о', 'c': 'с', 'p': 'р'}
-    variants = [domain]
-    for orig, fake in homoglyphs.items():
-        if orig in domain:
-            variants.append(domain.replace(orig, fake))
-    
-    results = {"original": domain, "homoglyph_variants": variants[:10], "warning": "For security awareness only"}
+    domain = input.target.strip().lower()
+    # Extended cross-alphabet substitution map
+    glyph_map = {
+        'a': ('а', 'Cyrillic A'), 'e': ('е', 'Cyrillic IE'), 'o': ('о', 'Cyrillic O'),
+        'c': ('с', 'Cyrillic ES'), 'p': ('р', 'Cyrillic ER'), 'i': ('і', 'Cyrillic I'),
+        'x': ('х', 'Cyrillic KHA'), 'y': ('у', 'Cyrillic U'), 'k': ('к', 'Cyrillic KA'),
+        'l': ('ӏ', 'Cyrillic Palochka'), 'n': ('п', 'Cyrillic PE'), 'h': ('һ', 'Cyrillic Shha'),
+    }
+    # Generate full lookalike
+    lookalike = ""
+    substitutions = []
+    risk_score = 0
+    for ch in domain:
+        if ch in glyph_map:
+            fake, label = glyph_map[ch]
+            lookalike += fake
+            substitutions.append({"original": ch, "replacement": fake, "type": label})
+            risk_score += 12
+        else:
+            lookalike += ch
+    risk_score = min(risk_score, 100)
+    # Generate per-character variants
+    single_variants = []
+    for i, ch in enumerate(domain):
+        if ch in glyph_map:
+            v = domain[:i] + glyph_map[ch][0] + domain[i+1:]
+            single_variants.append(v)
+    risk_level = "LOW" if risk_score <= 20 else "MEDIUM" if risk_score <= 50 else "HIGH" if risk_score <= 80 else "CRITICAL"
+    results = {
+        "original": domain,
+        "full_lookalike": lookalike,
+        "single_char_variants": single_variants[:8],
+        "substitutions": substitutions,
+        "risk_score": risk_score,
+        "risk_level": risk_level,
+        "total_substitutable_chars": len(substitutions),
+        "insight": "Homoglyph attacks use visually identical Unicode characters from other alphabets (Cyrillic, Greek) to create domains that look legitimate but redirect to malicious sites. Always verify URLs character-by-character.",
+        "warning": "EDUCATIONAL SIMULATION ONLY — No real domains created or registered"
+    }
     return ToolResult(tool_name="homoglyph", target=domain, status="completed", results=results)
 
 @api_router.post("/tools/typosquat", response_model=ToolResult)
 async def typosquatting_generator(input: ToolInput, request: Request, user: dict = Depends(get_optional_user)):
     await execute_tool("typosquat", input.target, request, user)
-    
-    domain = input.target.split('.')[0]
-    tld = '.'.join(input.target.split('.')[1:]) or 'com'
-    variants = [f"{domain[1:]}.{tld}", f"{domain[:-1]}.{tld}", f"{domain}s.{tld}", f"{domain.replace('o', '0')}.{tld}"]
-    
-    results = {"original": input.target, "typosquat_variants": variants}
-    return ToolResult(tool_name="typosquat", target=input.target, status="completed", results=results)
+    full_domain = input.target.strip().lower()
+    parts = full_domain.split('.')
+    name = parts[0]
+    tld = '.'.join(parts[1:]) if len(parts) > 1 else 'com'
+    variants = []
+    # 1. Missing character
+    for i in range(len(name)):
+        v = name[:i] + name[i+1:]
+        if v:
+            variants.append({"domain": f"{v}.{tld}", "type": "Missing character", "position": i})
+    # 2. Repeated character
+    for i in range(len(name)):
+        v = name[:i] + name[i] + name[i:]
+        variants.append({"domain": f"{v}.{tld}", "type": "Repeated character", "position": i})
+    # 3. Transposition (swapped adjacent)
+    for i in range(len(name) - 1):
+        v = list(name)
+        v[i], v[i+1] = v[i+1], v[i]
+        variants.append({"domain": f"{''.join(v)}.{tld}", "type": "Transposition", "position": i})
+    # 4. Character substitution (o→0, l→1, i→1)
+    sub_map = {'o': '0', 'l': '1', 'i': '1', 's': '5', 'a': '4', 'e': '3'}
+    for i, ch in enumerate(name):
+        if ch in sub_map:
+            v = name[:i] + sub_map[ch] + name[i+1:]
+            variants.append({"domain": f"{v}.{tld}", "type": "Character substitution", "original": ch, "replacement": sub_map[ch]})
+    # 5. Wrong TLD
+    alt_tlds = ['co', 'cm', 'org', 'net', 'io', 'cc']
+    for alt in alt_tlds:
+        if alt != tld:
+            variants.append({"domain": f"{name}.{alt}", "type": "Wrong TLD"})
+    # 6. Added suffix
+    for suffix in ['s', 'x', '-login', '-secure']:
+        variants.append({"domain": f"{name}{suffix}.{tld}", "type": "Added suffix"})
+    # Dedupe
+    seen = set()
+    unique_variants = []
+    for v in variants:
+        if v["domain"] not in seen and v["domain"] != full_domain:
+            seen.add(v["domain"])
+            unique_variants.append(v)
+    count = len(unique_variants)
+    risk_level = "LOW" if count <= 5 else "MEDIUM" if count <= 15 else "HIGH"
+    results = {
+        "original": full_domain,
+        "variants": unique_variants[:30],
+        "total_variants": count,
+        "risk_level": risk_level,
+        "generation_types": ["Missing character", "Repeated character", "Transposition", "Character substitution", "Wrong TLD", "Added suffix"],
+        "insight": "Typosquatting exploits common typing mistakes. Attackers register misspelled versions of popular domains to catch users who mistype URLs. Browsers do not warn about similar-looking domains.",
+        "warning": "EDUCATIONAL SIMULATION ONLY — No real domains tested or registered"
+    }
+    return ToolResult(tool_name="typosquat", target=full_domain, status="completed", results=results)
 
 @api_router.post("/tools/email-header", response_model=ToolResult)
 async def email_header_analyzer(input: ToolInput, request: Request, user: dict = Depends(get_optional_user)):
     await execute_tool("email-header", input.target, request, user)
-    
     headers = input.target
+    headers_lower = headers.lower()
+    risk_score = 0
+    findings = []
+    # SPF check
+    spf_status = "UNKNOWN"
+    if 'spf=pass' in headers_lower:
+        spf_status = "PASS"
+    elif 'spf=fail' in headers_lower or 'spf=softfail' in headers_lower:
+        spf_status = "FAIL"
+        risk_score += 35
+        findings.append({"signal": "SPF Failure", "severity": "HIGH", "detail": "Sending domain not authorized — possible spoofing"})
+    elif 'spf=neutral' in headers_lower:
+        spf_status = "NEUTRAL"
+        risk_score += 10
+    # DKIM check
+    dkim_status = "UNKNOWN"
+    if 'dkim=pass' in headers_lower:
+        dkim_status = "PASS"
+    elif 'dkim=fail' in headers_lower:
+        dkim_status = "FAIL"
+        risk_score += 30
+        findings.append({"signal": "DKIM Failure", "severity": "HIGH", "detail": "Email signature invalid — content may be tampered"})
+    elif 'dkim' not in headers_lower:
+        dkim_status = "MISSING"
+        risk_score += 15
+        findings.append({"signal": "DKIM Missing", "severity": "MEDIUM", "detail": "No DKIM signature found"})
+    # DMARC check
+    dmarc_status = "UNKNOWN"
+    if 'dmarc=pass' in headers_lower:
+        dmarc_status = "PASS"
+    elif 'dmarc=fail' in headers_lower:
+        dmarc_status = "FAIL"
+        risk_score += 25
+        findings.append({"signal": "DMARC Failure", "severity": "HIGH", "detail": "Domain alignment failed"})
+    # From/Reply-To mismatch
+    from_match = re.search(r'from:\s*.*?<([^>]+)>', headers, re.IGNORECASE)
+    reply_match = re.search(r'reply-to:\s*.*?<([^>]+)>', headers, re.IGNORECASE)
+    return_match = re.search(r'return-path:\s*.*?<([^>]+)>', headers, re.IGNORECASE)
+    from_addr = from_match.group(1).lower() if from_match else None
+    reply_addr = reply_match.group(1).lower() if reply_match else None
+    return_addr = return_match.group(1).lower() if return_match else None
+    sender_mismatch = False
+    reply_mismatch = False
+    if from_addr and return_addr and from_addr.split('@')[-1] != return_addr.split('@')[-1]:
+        sender_mismatch = True
+        risk_score += 25
+        findings.append({"signal": "Sender Mismatch", "severity": "HIGH", "detail": f"From domain ({from_addr.split('@')[-1]}) differs from Return-Path ({return_addr.split('@')[-1]})"})
+    if from_addr and reply_addr and from_addr.split('@')[-1] != reply_addr.split('@')[-1]:
+        reply_mismatch = True
+        risk_score += 20
+        findings.append({"signal": "Reply-To Mismatch", "severity": "MEDIUM", "detail": f"Reply-To redirects to different domain ({reply_addr.split('@')[-1]})"})
+    # Received chain analysis
+    received_lines = [l.strip() for l in headers.split('\n') if l.strip().lower().startswith('received')]
+    risk_score = min(risk_score, 100)
+    risk_level = "LOW" if risk_score <= 25 else "MEDIUM" if risk_score <= 55 else "HIGH"
     results = {
-        "analysis": {
-            "received": [l for l in headers.split('\n') if l.lower().startswith('received')],
-            "spf": 'SPF' in headers.upper(),
-            "dkim": 'DKIM' in headers.upper(),
-            "dmarc": 'DMARC' in headers.upper()
-        }
+        "authentication": {"spf": spf_status, "dkim": dkim_status, "dmarc": dmarc_status},
+        "identity": {"from": from_addr, "reply_to": reply_addr, "return_path": return_addr, "sender_mismatch": sender_mismatch, "reply_to_mismatch": reply_mismatch},
+        "received_chain": received_lines[:5],
+        "hop_count": len(received_lines),
+        "findings": findings,
+        "risk_score": risk_score,
+        "risk_level": risk_level,
+        "insight": "Phishing emails often fail SPF/DKIM checks and use mismatched sender domains. Always verify the From address matches the Return-Path and Reply-To fields.",
+        "warning": "EDUCATIONAL ANALYSIS ONLY — No email sending or interception"
     }
     return ToolResult(tool_name="email-header", target="email_headers", status="completed", results=results)
 
@@ -2313,117 +2445,79 @@ class FileScanResult(BaseModel):
 
 @api_router.post("/tools/file-scanner")
 async def file_scanner(input: ToolInput, request: Request, user: dict = Depends(get_optional_user)):
-    """Analyze file content for threats (simulated analysis)"""
+    """Heuristic file content analyzer — detects suspicious patterns"""
     await execute_tool("file-scanner", input.target, request, user)
-    
-    # Simulate file analysis based on filename/extension
     filename = input.target
-    content = input.options.get('content', '')
-    
+    content = input.options.get('content', '') if input.options else ''
+    content_lower = content.lower()
     threats = []
     risk_score = 0
-    scan_steps = []
-    
-    # Step 1: File type validation
-    scan_steps.append({"step": "File Type Analysis", "status": "scanning"})
+    # Step 1: File type analysis
     extension = filename.split('.')[-1].lower() if '.' in filename else ''
-    
-    dangerous_extensions = ['exe', 'bat', 'cmd', 'ps1', 'vbs', 'js', 'jar', 'msi', 'scr', 'pif', 'com']
-    suspicious_extensions = ['zip', 'rar', '7z', 'iso', 'dmg', 'doc', 'docm', 'xlsm', 'pptm']
-    
-    if extension in dangerous_extensions:
-        threats.append({
-            "type": "Dangerous File Type",
-            "severity": "CRITICAL",
-            "description": f".{extension} files can execute code on your system"
-        })
+    dangerous_ext = ['exe', 'bat', 'cmd', 'ps1', 'vbs', 'js', 'jar', 'msi', 'scr', 'pif', 'com', 'wsf', 'hta']
+    suspicious_ext = ['zip', 'rar', '7z', 'iso', 'dmg', 'doc', 'docm', 'xlsm', 'pptm', 'lnk']
+    if extension in dangerous_ext:
+        threats.append({"type": "Dangerous File Type", "severity": "CRITICAL", "detail": f".{extension} files can execute arbitrary code"})
         risk_score += 40
-    elif extension in suspicious_extensions:
-        threats.append({
-            "type": "Potentially Dangerous",
-            "severity": "MEDIUM",
-            "description": f".{extension} files may contain hidden threats"
-        })
+    elif extension in suspicious_ext:
+        threats.append({"type": "Suspicious File Type", "severity": "MEDIUM", "detail": f".{extension} files may contain hidden threats"})
         risk_score += 20
-    
-    scan_steps[0]["status"] = "complete"
-    scan_steps[0]["findings"] = 1 if extension in dangerous_extensions + suspicious_extensions else 0
-    
-    # Step 2: Script pattern detection
-    scan_steps.append({"step": "Script Pattern Detection", "status": "scanning"})
-    script_patterns = ['powershell', 'cmd /c', 'wget', 'curl', 'invoke-webrequest', 'system(', 'exec(', 'eval(']
-    found_scripts = [p for p in script_patterns if p.lower() in content.lower()]
-    
-    if found_scripts:
-        threats.append({
-            "type": "Script Execution",
-            "severity": "HIGH",
-            "description": f"Detected script patterns: {', '.join(found_scripts)}"
-        })
-        risk_score += 30
-    
-    scan_steps[1]["status"] = "complete"
-    scan_steps[1]["findings"] = len(found_scripts)
-    
-    # Step 3: Suspicious strings
-    scan_steps.append({"step": "Malicious String Detection", "status": "scanning"})
-    malicious_strings = ['password', 'credential', 'bitcoin', 'wallet', 'ransom', 'encrypted', 'decrypt']
-    found_suspicious = [s for s in malicious_strings if s.lower() in content.lower()]
-    
-    if found_suspicious:
-        threats.append({
-            "type": "Suspicious Content",
-            "severity": "MEDIUM",
-            "description": f"Found suspicious keywords: {', '.join(found_suspicious)}"
-        })
+    # Step 2: High-risk keyword detection
+    high_risk_kw = [("eval(", 30, "Code execution: eval()"), ("exec(", 30, "Code execution: exec()"), ("Function(", 25, "Dynamic function constructor"), ("document.write", 25, "DOM injection risk"), ("setTimeout(", 15, "Timed execution"), ("setInterval(", 15, "Repeated execution")]
+    for kw, weight, label in high_risk_kw:
+        if kw.lower() in content_lower:
+            threats.append({"type": "Suspicious Keyword", "severity": "HIGH", "detail": label})
+            risk_score += weight
+    # Step 3: Script injection patterns
+    injection_patterns = [("<script", 40, "Script tag detected"), ("</script>", 35, "Script closing tag"), ("<iframe", 30, "Iframe injection"), ("onerror=", 35, "Event handler: onerror"), ("onload=", 30, "Event handler: onload"), ("onclick=", 20, "Event handler: onclick")]
+    for pattern, weight, label in injection_patterns:
+        if pattern.lower() in content_lower:
+            threats.append({"type": "Script Injection", "severity": "HIGH" if weight >= 30 else "MEDIUM", "detail": label})
+            risk_score += weight
+    # Step 4: Obfuscation detection
+    obfuscation_found = []
+    if re.search(r'[A-Za-z0-9+/=]{60,}', content):
+        obfuscation_found.append("Long Base64-like encoded string")
+        risk_score += 20
+    if re.search(r'(\\x[0-9a-fA-F]{2}){5,}', content):
+        obfuscation_found.append("Hex-encoded byte sequence")
+        risk_score += 20
+    if re.search(r'(%[0-9a-fA-F]{2}){5,}', content):
+        obfuscation_found.append("URL-encoded payload")
         risk_score += 15
-    
-    scan_steps[2]["status"] = "complete"
-    scan_steps[2]["findings"] = len(found_suspicious)
-    
-    # Step 4: Hidden payload detection
-    scan_steps.append({"step": "Hidden Payload Detection", "status": "scanning"})
-    payload_indicators = ['base64', 'hex(', 'fromcharcode', '\\x', '0x']
-    found_payloads = [p for p in payload_indicators if p.lower() in content.lower()]
-    
-    if found_payloads:
-        threats.append({
-            "type": "Obfuscated Content",
-            "severity": "HIGH",
-            "description": f"Possible obfuscation: {', '.join(found_payloads)}"
-        })
+    if content_lower.count('fromcharcode') > 0:
+        obfuscation_found.append("String.fromCharCode obfuscation")
         risk_score += 25
-    
-    scan_steps[3]["status"] = "complete"
-    scan_steps[3]["findings"] = len(found_payloads)
-    
-    # Determine safety and recommendation
-    is_safe = risk_score < 20
-    
-    if risk_score >= 60:
-        recommendation = "DELETE - High risk file detected"
+    if obfuscation_found:
+        threats.append({"type": "Obfuscation Detected", "severity": "HIGH", "detail": "; ".join(obfuscation_found)})
+    # Step 5: System command patterns
+    sys_cmds = ['powershell', 'cmd /c', 'wget ', 'curl ', 'chmod ', 'rm -rf', '/bin/sh', '/bin/bash', 'invoke-webrequest', 'net user', 'reg add']
+    found_cmds = [c for c in sys_cmds if c.lower() in content_lower]
+    if found_cmds:
+        threats.append({"type": "System Command", "severity": "CRITICAL", "detail": f"OS commands detected: {', '.join(found_cmds)}"})
+        risk_score += 35
+    # Final scoring
+    risk_score = min(100, risk_score)
+    if risk_score >= 80:
+        risk_level = "CRITICAL"
+        recommendation = "DELETE — Strong malware-like indicators detected"
+    elif risk_score >= 60:
+        risk_level = "HIGH"
+        recommendation = "QUARANTINE — Do not execute without sandboxing"
     elif risk_score >= 30:
-        recommendation = "QUARANTINE - Further inspection recommended"
-    elif risk_score >= 10:
-        recommendation = "CAUTION - Proceed with care"
+        risk_level = "MEDIUM"
+        recommendation = "CAUTION — Some suspicious patterns found, verify source"
     else:
-        recommendation = "SAFE - No significant threats detected"
-    
+        risk_level = "LOW"
+        recommendation = "SAFE — No significant threats detected"
     results = {
-        "filename": filename,
-        "extension": extension,
-        "scan_steps": scan_steps,
-        "threats": threats,
-        "threat_count": len(threats),
-        "risk_score": min(100, risk_score),
-        "is_safe": is_safe,
+        "filename": filename, "extension": extension,
+        "threats": threats, "threat_count": len(threats),
+        "risk_score": risk_score, "risk_level": risk_level, "is_safe": risk_score < 30,
         "recommendation": recommendation,
-        "metadata": {
-            "analyzed_content_length": len(content),
-            "timestamp": datetime.now(timezone.utc).isoformat()
-        }
+        "content_length": len(content),
+        "warning": "HEURISTIC ANALYSIS ONLY — No file was executed or accessed"
     }
-    
     return ToolResult(tool_name="file-scanner", target=filename, status="completed", results=results)
 
 # ========== LIVE THREAT DASHBOARD ==========
@@ -2568,116 +2662,37 @@ async def analyze_behavior(request: Request, user: dict = Depends(get_current_us
 async def encryption_lab(input: ToolInput, request: Request, user: dict = Depends(get_optional_user)):
     """Cryptography simulator and encoder/decoder"""
     await execute_tool("encryption-lab", input.target, request, user)
-    
     text = input.target
-    mode = input.options.get('mode', 'encode')
-    algorithm = input.options.get('algorithm', 'base64')
-    
+    mode = input.options.get('mode', 'all') if input.options else 'all'
+    # Always compute all transformations for comparison
+    md5_hash = hashlib.md5(text.encode()).hexdigest()
+    sha256_hash = hashlib.sha256(text.encode()).hexdigest()
+    sha512_hash = hashlib.sha512(text.encode()).hexdigest()
+    b64_encoded = base64.b64encode(text.encode()).decode()
+    hex_encoded = text.encode().hex()
+    rot13 = text.translate(str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', 'NOPQRSTUVWXYZABCDEFGHIJKLMnopqrstuvwxyzabcdefghijklm'))
+    # Simulated AES
+    aes_key = hashlib.sha256(b'demo_key_argus').hexdigest()[:32]
+    aes_sim = f"[AES-256-SIM]{base64.b64encode(text.encode()).decode()}"
     results = {
-        "original": text,
-        "algorithm": algorithm,
-        "mode": mode,
-        "output": None,
-        "strength_analysis": None
+        "input": text,
+        "transformations": {
+            "md5": {"output": md5_hash, "type": "Hash (one-way)", "security": "WEAK", "reversible": False},
+            "sha256": {"output": sha256_hash, "type": "Hash (one-way)", "security": "STRONG", "reversible": False},
+            "sha512": {"output": sha512_hash, "type": "Hash (one-way)", "security": "VERY STRONG", "reversible": False},
+            "base64": {"output": b64_encoded, "type": "Encoding", "security": "NONE", "reversible": True},
+            "hex": {"output": hex_encoded, "type": "Encoding", "security": "NONE", "reversible": True},
+            "rot13": {"output": rot13, "type": "Caesar Cipher", "security": "NONE", "reversible": True},
+            "aes_256_sim": {"output": aes_sim, "type": "Symmetric Encryption (simulated)", "security": "MILITARY GRADE", "reversible": True, "key_preview": aes_key[:8] + "..."},
+        },
+        "comparison_table": [
+            {"type": "Encryption (AES)", "reversible": "Yes (with key)", "security_use": "Secure communication", "crack_time": "Billions of years"},
+            {"type": "Hashing (SHA-256)", "reversible": "No", "security_use": "Data integrity & passwords", "crack_time": "Years for complex inputs"},
+            {"type": "Encoding (Base64)", "reversible": "Yes (always)", "security_use": "Data transport only", "crack_time": "Instant — not security"},
+        ],
+        "insight": "Encryption protects data with a key (reversible). Hashing creates a fingerprint (irreversible). Encoding transforms format (no security). Never use encoding for security.",
+        "warning": "EDUCATIONAL SIMULATION — AES/RSA outputs are simulated representations"
     }
-    
-    try:
-        if algorithm == 'base64':
-            if mode == 'encode':
-                results["output"] = base64.b64encode(text.encode()).decode()
-            else:
-                results["output"] = base64.b64decode(text).decode()
-            results["strength_analysis"] = {
-                "algorithm": "Base64",
-                "type": "Encoding (NOT Encryption)",
-                "security_level": "NONE",
-                "crack_time": "Instant - Base64 is reversible encoding",
-                "use_case": "Data transport, not security"
-            }
-        
-        elif algorithm == 'md5':
-            results["output"] = hashlib.md5(text.encode()).hexdigest()
-            results["strength_analysis"] = {
-                "algorithm": "MD5",
-                "type": "Hash (One-way)",
-                "security_level": "WEAK",
-                "crack_time": "Seconds to minutes (rainbow tables exist)",
-                "use_case": "Legacy systems only - DO NOT use for passwords"
-            }
-        
-        elif algorithm == 'sha256':
-            results["output"] = hashlib.sha256(text.encode()).hexdigest()
-            results["strength_analysis"] = {
-                "algorithm": "SHA-256",
-                "type": "Hash (One-way)",
-                "security_level": "STRONG",
-                "crack_time": "Years for complex inputs",
-                "use_case": "File integrity, blockchain, general hashing"
-            }
-        
-        elif algorithm == 'sha512':
-            results["output"] = hashlib.sha512(text.encode()).hexdigest()
-            results["strength_analysis"] = {
-                "algorithm": "SHA-512",
-                "type": "Hash (One-way)",
-                "security_level": "VERY STRONG",
-                "crack_time": "Effectively impossible for complex inputs",
-                "use_case": "High-security applications"
-            }
-        
-        elif algorithm == 'rot13':
-            results["output"] = text.translate(str.maketrans(
-                'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
-                'NOPQRSTUVWXYZABCDEFGHIJKLMnopqrstuvwxyzabcdefghijklm'
-            ))
-            results["strength_analysis"] = {
-                "algorithm": "ROT13",
-                "type": "Caesar Cipher",
-                "security_level": "NONE",
-                "crack_time": "Instant - simple substitution",
-                "use_case": "Obfuscation only, never for security"
-            }
-        
-        elif algorithm == 'hex':
-            if mode == 'encode':
-                results["output"] = text.encode().hex()
-            else:
-                results["output"] = bytes.fromhex(text).decode()
-            results["strength_analysis"] = {
-                "algorithm": "Hexadecimal",
-                "type": "Encoding",
-                "security_level": "NONE",
-                "crack_time": "Instant",
-                "use_case": "Data representation"
-            }
-        
-        elif algorithm == 'aes_sim':
-            # Simulated AES (not real encryption for demo)
-            key = hashlib.sha256(b'demo_key').hexdigest()[:32]
-            results["output"] = f"[AES-256-SIMULATED]{base64.b64encode(text.encode()).decode()}"
-            results["simulated_key"] = key[:8] + "..." + key[-8:]
-            results["strength_analysis"] = {
-                "algorithm": "AES-256 (Simulated)",
-                "type": "Symmetric Encryption",
-                "security_level": "MILITARY GRADE",
-                "crack_time": "Billions of years (brute force)",
-                "use_case": "Sensitive data encryption, file encryption"
-            }
-        
-        elif algorithm == 'rsa_sim':
-            # Simulated RSA
-            results["output"] = f"[RSA-2048-SIMULATED]{base64.b64encode(text.encode()).decode()}"
-            results["strength_analysis"] = {
-                "algorithm": "RSA-2048 (Simulated)",
-                "type": "Asymmetric Encryption",
-                "security_level": "STRONG",
-                "crack_time": "Years with current technology",
-                "use_case": "Key exchange, digital signatures"
-            }
-        
-    except Exception as e:
-        results["error"] = str(e)
-    
     return ToolResult(tool_name="encryption-lab", target=text[:50], status="completed", results=results)
 
 # ========== IDENTITY FRAUD DETECTOR ==========

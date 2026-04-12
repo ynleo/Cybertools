@@ -183,7 +183,7 @@ export default function ToolPage() {
   // ── Specialized renderer for username-search OSINT results ──
   const renderUsernameResults = (data) => {
     if (!data || !data.platforms) return null;
-    const { username, total_platforms, found_count, not_found_count, platforms } = data;
+    const { username, total_platforms, found_count, not_found_count, unknown_count = 0, platforms } = data;
 
     const getConfidenceColor = (c) => {
       if (c >= 0.8) return "bg-neon-green";
@@ -200,10 +200,28 @@ export default function ToolPage() {
     };
 
     const getStatusIcon = (entry) => {
-      if (entry.found && entry.confidence >= 0.7) return <ShieldCheck className="w-4 h-4 text-neon-green" />;
-      if (entry.found) return <ShieldAlert className="w-4 h-4 text-neon-yellow" />;
-      if (entry.confidence <= 0.3 && !entry.found) return <HelpCircle className="w-4 h-4 text-muted-foreground" />;
+      if (entry.found === true && entry.confidence >= 0.7) return <ShieldCheck className="w-4 h-4 text-neon-green" />;
+      if (entry.found === true) return <ShieldAlert className="w-4 h-4 text-neon-yellow" />;
+      if (entry.found === "unknown") return <HelpCircle className="w-4 h-4 text-purple" />;
       return <XCircle className="w-4 h-4 text-neon-red" />;
+    };
+
+    const getFoundLabel = (found) => {
+      if (found === true) return "FOUND";
+      if (found === "unknown") return "UNCERTAIN";
+      return "NOT FOUND";
+    };
+
+    const getFoundBadgeClass = (found) => {
+      if (found === true) return "border-neon-green/60 text-neon-green";
+      if (found === "unknown") return "border-purple/60 text-purple";
+      return "border-muted-foreground/30 text-muted-foreground";
+    };
+
+    const getCardBorderClass = (found) => {
+      if (found === true) return "border-neon-green/30 bg-neon-green/5 hover:border-neon-green/60";
+      if (found === "unknown") return "border-purple/30 bg-purple/5 hover:border-purple/60";
+      return "border-border bg-void hover:border-border";
     };
 
     return (
@@ -216,7 +234,7 @@ export default function ToolPage() {
               OSINT SCAN: <span className="text-cyan">@{username}</span>
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-3 text-center">
+          <div className={`grid gap-3 text-center ${unknown_count > 0 ? 'grid-cols-4' : 'grid-cols-3'}`}>
             <div className="p-2 border border-border bg-void">
               <div className="text-lg font-heading font-bold text-white">{total_platforms}</div>
               <div className="text-[10px] text-muted-foreground font-mono">PLATFORMS</div>
@@ -229,6 +247,12 @@ export default function ToolPage() {
               <div className="text-lg font-heading font-bold text-neon-red">{not_found_count}</div>
               <div className="text-[10px] text-neon-red/70 font-mono">NOT FOUND</div>
             </div>
+            {unknown_count > 0 && (
+              <div className="p-2 border border-purple/40 bg-purple/5">
+                <div className="text-lg font-heading font-bold text-purple">{unknown_count}</div>
+                <div className="text-[10px] text-purple/70 font-mono">UNCERTAIN</div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -238,11 +262,7 @@ export default function ToolPage() {
             <div
               key={idx}
               data-testid={`platform-row-${entry.platform.toLowerCase().replace(/[\s\/]+/g, '-')}`}
-              className={`p-3 border transition-all ${
-                entry.found
-                  ? "border-neon-green/30 bg-neon-green/5 hover:border-neon-green/60"
-                  : "border-border bg-void hover:border-border"
-              }`}
+              className={`p-3 border transition-all ${getCardBorderClass(entry.found)}`}
             >
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
@@ -252,14 +272,10 @@ export default function ToolPage() {
                   </span>
                   <Badge
                     variant="outline"
-                    className={`text-[10px] px-1.5 py-0 ${
-                      entry.found
-                        ? "border-neon-green/60 text-neon-green"
-                        : "border-muted-foreground/30 text-muted-foreground"
-                    }`}
+                    className={`text-[10px] px-1.5 py-0 ${getFoundBadgeClass(entry.found)}`}
                     data-testid={`badge-${entry.platform.toLowerCase().replace(/[\s\/]+/g, '-')}`}
                   >
-                    {entry.found ? "FOUND" : "NOT FOUND"}
+                    {getFoundLabel(entry.found)}
                   </Badge>
                 </div>
                 <div className="flex items-center gap-2">

@@ -25,6 +25,7 @@ import bcrypt
 import jwt
 import secrets
 import time
+from bs4 import BeautifulSoup
 
 # MongoDB connection
 mongo_url = os.environ['MONGO_URL']
@@ -513,14 +514,20 @@ async def username_search(input: ToolInput, request: Request, user: dict = Depen
     await execute_tool("username-search", input.target, request, user)
 
     username = input.target
-    not_found_phrases = [
-        "user not found", "page not found", "profile unavailable",
-        "this account doesn", "sorry, this page", "doesn't exist",
-        "hmm...this page doesn", "nothing here", "not available",
-        "the page you were looking for", "404", "no results found",
+
+    # Error keywords for content-based detection (soft 404)
+    error_keywords = [
+        "user not found", "profile not found", "page doesn't exist",
+        "account suspended", "this account doesn", "sorry, this page",
+        "doesn't exist", "hmm...this page doesn", "nothing here",
+        "not available", "the page you were looking for", "no results found",
+        "page not found", "profile unavailable",
     ]
+
+    # Login/homepage redirect hints
     login_redirect_hints = ["/login", "/signin", "/signup", "/register", "/accounts/login", "/home"]
 
+    # Platform patterns (Sherlock/Maigret style)
     platforms = [
         {"name": "GitHub", "url": f"https://github.com/{username}"},
         {"name": "Twitter/X", "url": f"https://x.com/{username}"},
@@ -534,6 +541,10 @@ async def username_search(input: ToolInput, request: Request, user: dict = Depen
         {"name": "Twitch", "url": f"https://www.twitch.tv/{username}"},
         {"name": "Steam", "url": f"https://steamcommunity.com/id/{username}"},
         {"name": "Keybase", "url": f"https://keybase.io/{username}"},
+        {"name": "Dev.to", "url": f"https://dev.to/{username}"},
+        {"name": "HackerNews", "url": f"https://news.ycombinator.com/user?id={username}"},
+        {"name": "Behance", "url": f"https://www.behance.net/{username}"},
+        {"name": "Dribbble", "url": f"https://dribbble.com/{username}"},
     ]
 
     ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -550,108 +561,119 @@ async def username_search(input: ToolInput, request: Request, user: dict = Depen
             "reason": "",
         }
         try:
-            # First request: do NOT follow redirects so we can inspect the status
+            # Follow redirects to get the full picture
             r = requests.get(
-                p["url"], timeout=8, allow_redirects=False,
+                p["url"], timeout=10, allow_redirects=True,
                 headers={"User-Agent": ua, "Accept-Language": "en-US,en;q=0.9"},
             )
+            final_url = r.url
             status = r.status_code
+            content = r.text[:20000].lower()
             entry["status"] = status
+            entry["final_url"] = final_url
 
-            # --- Rule 1: 200 OK -------------------------------------------------
+            # ---- STEP 1: Content-based error keyword check (soft 404) ----
+            if any(kw in content for kw in error_keywords):
+                entry["found"] = False
+                entry["confidence"] = 0.9
+                entry["reason"] = "Error keywords detected in page content (soft 404)"
+                results.append(entry)
+                continue
+
+            # ---- STEP 2: Status-based logic ----
             if status == 200:
-                body = r.text[:15000].lower()
-                if any(phrase in body for phrase in not_found_phrases):
-                    entry["found"] = False
-                    entry["confidence"] = 0.8
-                    entry["reason"] = "HTTP 200 but page content indicates user not found (soft 404)"
-                else:
-                    entry["found"] = True
-                    entry["confidence"] = 1.0
-                    entry["reason"] = "HTTP 200 – profile page loaded successfully"
+                entry["found"] = True
+                entry["confidence"] = 0.95
+                entry["reason"] = "Profile loaded successfully (HTTP 200)"
 
-            # --- Rule 2: 301 / 302 redirect -------------------------------------
             elif status in (301, 302, 303, 307, 308):
-                location = r.headers.get("Location", "")
-                # Follow the redirect chain (up to 5 hops)
-                try:
-                    r2 = requests.get(
-                        p["url"], timeout=10, allow_redirects=True, 
-                        headers={"User-Agent": ua, "Accept-Language": "en-US,en;q=0.9"},
-                    )
-                    final_url = r2.url
-                    entry["final_url"] = final_url
-                    entry["status"] = status  # keep original status for transparency
+                # Redirected — check where we landed
+                landed_on_generic = any(hint in final_url.lower() for hint in login_redirect_hints)
+                if username.lower() in final_url.lower() and not landed_on_generic:
+                    entry["found"] = True
+                    entry["confidence"] = 0.7
+                    entry["reason"] = f"Redirect resolved to profile page: {final_url}"
+                else:
+                    entry["found"] = "unknown"
+                    entry["confidence"] = 0.4
+                    entry["reason"] = f"Redirected but not clearly a profile page: {final_url}"
 
-                    # Check if redirect landed on a login/homepage (= uncertain)
-                    landed_on_generic = any(hint in final_url.lower() for hint in login_redirect_hints)
-                    body = r2.text[:15000].lower()
-                    has_not_found_text = any(phrase in body for phrase in not_found_phrases)
-
-                    if landed_on_generic or has_not_found_text:
-                        entry["found"] = False
-                        entry["confidence"] = 0.3
-                        entry["reason"] = f"Redirect ({status}) led to login/homepage or 'not found' content at {final_url}"
-                    elif r2.status_code == 200 and username.lower() in final_url.lower():
-                        entry["found"] = True
-                        entry["confidence"] = 0.7
-                        entry["reason"] = f"Redirect ({status}) resolved to profile-like page: {final_url}"
-                    elif r2.status_code == 200:
-                        entry["found"] = True
-                        entry["confidence"] = 0.6
-                        entry["reason"] = f"Redirect ({status}) resolved to HTTP 200 at {final_url}"
-                    else:
-                        entry["found"] = False
-                        entry["confidence"] = 0.3
-                        entry["reason"] = f"Redirect ({status}) ended with HTTP {r2.status_code}"
-                except Exception:
-                    entry["found"] = False
-                    entry["confidence"] = 0.2
-                    entry["reason"] = f"Redirect ({status}) to '{location}' could not be followed"
-
-            # --- Rule 3: 403 Forbidden ------------------------------------------
             elif status == 403:
                 entry["found"] = True
-                entry["confidence"] = 0.4
-                entry["reason"] = "HTTP 403 – access blocked/rate-limited, but account may exist"
+                entry["confidence"] = 0.5
+                entry["reason"] = "Access blocked (HTTP 403) — account likely exists behind bot protection"
 
-            # --- Rule 4: 404 Not Found ------------------------------------------
             elif status == 404:
                 entry["found"] = False
-                entry["confidence"] = 1.0
-                entry["reason"] = "HTTP 404 – profile does not exist"
+                entry["confidence"] = 0.95
+                entry["reason"] = "Page not found (HTTP 404)"
 
-            # --- Rule 5: Any other status ----------------------------------------
             else:
-                entry["found"] = False
-                entry["confidence"] = 0.1
-                entry["reason"] = f"HTTP {status} – uncertain result"
+                entry["found"] = "unknown"
+                entry["confidence"] = 0.3
+                entry["reason"] = f"Uncertain — HTTP {status}"
 
+            # ---- STEP 3: Validation signal boosts ----
+            if entry["found"] is True or entry["found"] == "unknown":
+                try:
+                    soup = BeautifulSoup(r.text[:20000], "html.parser")
+                    title_tag = soup.find("title")
+                    title_text = title_tag.get_text().lower() if title_tag else ""
+
+                    # Username in page title = strong signal
+                    if username.lower() in title_text:
+                        entry["confidence"] = min(entry["confidence"] + 0.05, 1.0)
+                        entry["reason"] += " | Username found in page title"
+
+                    # Username in final URL = moderate signal
+                    if username.lower() in final_url.lower():
+                        entry["confidence"] = min(entry["confidence"] + 0.05, 1.0)
+
+                    # Meta tags containing username
+                    meta_tags = soup.find_all("meta", attrs={"content": True})
+                    for meta in meta_tags:
+                        if username.lower() in meta["content"].lower():
+                            entry["confidence"] = min(entry["confidence"] + 0.03, 1.0)
+                            entry["reason"] += " | Username found in meta tags"
+                            break
+                except Exception:
+                    pass
+
+            entry["confidence"] = round(entry["confidence"], 2)
+
+        except requests.exceptions.SSLError:
+            entry["status"] = "ssl_error"
+            entry["found"] = "unknown"
+            entry["confidence"] = 0.1
+            entry["reason"] = "SSL verification failed"
         except requests.exceptions.Timeout:
             entry["status"] = "timeout"
-            entry["found"] = False
+            entry["found"] = "unknown"
             entry["confidence"] = 0.1
-            entry["reason"] = "Request timed out"
+            entry["reason"] = "Request timed out (10s)"
         except requests.exceptions.ConnectionError:
             entry["status"] = "conn_error"
-            entry["found"] = False
+            entry["found"] = "unknown"
             entry["confidence"] = 0.0
-            entry["reason"] = "Connection error – platform may be unreachable"
+            entry["reason"] = "Connection failed — platform may be unreachable"
         except Exception as exc:
             entry["status"] = "error"
-            entry["found"] = False
+            entry["found"] = "unknown"
             entry["confidence"] = 0.0
             entry["reason"] = f"Unexpected error: {str(exc)}"
 
         results.append(entry)
 
     # Summary statistics
-    found_count = sum(1 for r in results if r["found"])
+    found_count = sum(1 for r in results if r["found"] is True)
+    not_found_count = sum(1 for r in results if r["found"] is False)
+    unknown_count = sum(1 for r in results if r["found"] == "unknown")
     summary = {
         "username": username,
         "total_platforms": len(results),
         "found_count": found_count,
-        "not_found_count": len(results) - found_count,
+        "not_found_count": not_found_count,
+        "unknown_count": unknown_count,
         "platforms": results,
     }
 
@@ -1750,153 +1772,201 @@ def analyze_password_strength(password: str) -> dict:
 class AICopilotQuery(BaseModel):
     question: str
     context: Optional[str] = None
+    session_id: Optional[str] = None
 
 @api_router.post("/ai-copilot/ask")
 async def ai_copilot_ask(query: AICopilotQuery, request: Request, user: dict = Depends(get_optional_user)):
-    """AI Copilot for cybersecurity education"""
-    question = query.question.lower()
-    
-    # Knowledge base for common questions
-    knowledge_base = {
-        "phishing": {
-            "answer": "Phishing is a social engineering attack where attackers impersonate legitimate entities to steal sensitive information like passwords, credit card numbers, or personal data.",
-            "explanation": "Attackers send fraudulent messages (emails, texts, or websites) that appear to come from trusted sources. They create urgency or fear to trick victims into clicking malicious links or providing information.",
-            "prevention": [
-                "Verify sender email addresses carefully",
-                "Don't click links in unexpected messages",
-                "Check URLs before entering credentials",
-                "Enable multi-factor authentication",
-                "Use email filtering and anti-phishing tools"
-            ],
-            "risk_level": "HIGH"
-        },
-        "password": {
-            "answer": "Passwords are the first line of defense for your accounts. Hackers use various methods to steal them, including phishing, brute force attacks, credential stuffing, and keyloggers.",
-            "explanation": "Weak passwords can be cracked in seconds using automated tools. Reusing passwords means one breach compromises all your accounts.",
-            "prevention": [
-                "Use unique passwords for each account",
-                "Create passwords with 12+ characters",
-                "Include uppercase, lowercase, numbers, and symbols",
-                "Use a password manager",
-                "Enable two-factor authentication"
-            ],
-            "risk_level": "CRITICAL"
-        },
-        "malware": {
-            "answer": "Malware (malicious software) includes viruses, trojans, ransomware, spyware, and worms designed to damage or gain unauthorized access to systems.",
-            "explanation": "Malware can steal data, encrypt files for ransom, spy on activities, or turn devices into botnets. It spreads through downloads, email attachments, and compromised websites.",
-            "prevention": [
-                "Keep software and OS updated",
-                "Use reputable antivirus software",
-                "Don't download from untrusted sources",
-                "Avoid clicking suspicious links",
-                "Backup data regularly"
-            ],
-            "risk_level": "CRITICAL"
-        },
-        "vpn": {
-            "answer": "A VPN (Virtual Private Network) encrypts your internet connection and masks your IP address, providing privacy and security on public networks.",
-            "explanation": "VPNs create a secure tunnel between your device and the internet, protecting your data from eavesdropping and hiding your location from websites.",
-            "prevention": [
-                "Use VPN on public Wi-Fi",
-                "Choose reputable VPN providers",
-                "Check for DNS leak protection",
-                "Understand VPN logging policies",
-                "VPN doesn't make you completely anonymous"
-            ],
-            "risk_level": "MEDIUM"
-        },
-        "2fa": {
-            "answer": "Two-Factor Authentication (2FA) adds an extra layer of security by requiring something you know (password) and something you have (phone, security key).",
-            "explanation": "Even if your password is stolen, attackers can't access your account without the second factor. This dramatically reduces the risk of account takeover.",
-            "prevention": [
-                "Enable 2FA on all important accounts",
-                "Use authenticator apps over SMS when possible",
-                "Keep backup codes in a secure location",
-                "Consider hardware security keys for sensitive accounts",
-                "Don't share 2FA codes with anyone"
-            ],
-            "risk_level": "LOW"
-        },
-        "ransomware": {
-            "answer": "Ransomware encrypts your files and demands payment (usually cryptocurrency) for the decryption key. Paying doesn't guarantee recovery.",
-            "explanation": "Modern ransomware often exfiltrates data before encryption, threatening to leak it if ransom isn't paid. Organizations and individuals are both targets.",
-            "prevention": [
-                "Maintain offline backups",
-                "Keep systems patched and updated",
-                "Train users to recognize phishing",
-                "Use endpoint protection software",
-                "Implement network segmentation"
-            ],
-            "risk_level": "CRITICAL"
-        }
-    }
-    
-    # Find relevant topic
-    response = None
-    for topic, info in knowledge_base.items():
-        if topic in question:
-            response = info
-            break
-    
-    # Check for link safety questions
-    if "safe" in question and ("link" in question or "url" in question or "http" in question):
-        response = {
-            "answer": "To determine if a link is safe, use the Deep Link Scanner tool in this toolkit. It analyzes URLs for suspicious patterns, redirect chains, and trust indicators.",
-            "explanation": "Safe links typically use HTTPS, have recognizable domains, don't contain suspicious keywords, and don't use URL shorteners to hide the destination.",
-            "prevention": [
-                "Hover over links to preview the URL",
-                "Check for HTTPS and valid certificates",
-                "Be wary of shortened URLs",
-                "Look for typosquatting in domain names",
-                "Use the Deep Link Scanner before clicking"
-            ],
-            "risk_level": "MEDIUM"
-        }
-    
-    # Check for account protection questions
-    if "protect" in question and "account" in question:
-        response = {
-            "answer": "Protecting your accounts requires a multi-layered approach combining strong passwords, two-factor authentication, and vigilant monitoring.",
-            "explanation": "Account security is about reducing attack surface and detecting unauthorized access quickly.",
-            "prevention": [
-                "Use unique, strong passwords for each account",
-                "Enable 2FA everywhere possible",
-                "Review account activity regularly",
-                "Use a password manager",
-                "Be cautious of phishing attempts",
-                "Check if your email has been in breaches"
-            ],
-            "risk_level": "MEDIUM"
-        }
-    
-    # Default response
-    if not response:
-        response = {
-            "answer": "I'm your Security AI Copilot. I can help you understand cybersecurity concepts, identify threats, and learn how to protect yourself online.",
-            "explanation": "Ask me about topics like phishing, passwords, malware, VPNs, 2FA, ransomware, or how to check if a link is safe.",
-            "prevention": [
-                "Stay informed about security threats",
-                "Keep software updated",
-                "Use strong, unique passwords",
-                "Enable two-factor authentication",
-                "Be skeptical of unexpected messages"
-            ],
-            "risk_level": "INFO",
-            "suggested_questions": [
-                "What is phishing?",
-                "How do hackers steal passwords?",
-                "How can I protect my accounts?",
-                "Is this link safe?",
-                "What is ransomware?"
-            ]
-        }
-    
-    return {
-        "question": query.question,
-        "response": response,
+    """AI Copilot for cybersecurity education — powered by GPT 5.2"""
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+
+    user_id = user["id"] if user else "anonymous"
+    user_email = user["email"] if user else "anonymous"
+    session_id = query.session_id or f"copilot-{user_id}-default"
+    llm_key = os.environ.get("EMERGENT_LLM_KEY")
+
+    # Log the activity
+    if user:
+        await log_activity(user_id, user_email, "ai_copilot_ask", "ai-copilot", query.question[:100])
+
+    # Store user message in DB for history
+    msg_doc = {
+        "session_id": session_id,
+        "user_id": user_id,
+        "role": "user",
+        "content": query.question,
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
+    await db.copilot_messages.insert_one(msg_doc)
+
+    # Load recent conversation history from DB
+    history = await db.copilot_messages.find(
+        {"session_id": session_id},
+        {"_id": 0}
+    ).sort("timestamp", -1).limit(20).to_list(20)
+    history.reverse()
+
+    # Build context from history for the system message
+    history_text = ""
+    for h in history[:-1]:  # exclude current message
+        role_label = "User" if h["role"] == "user" else "Copilot"
+        history_text += f"{role_label}: {h['content']}\n"
+
+    system_message = """You are ARGUS — a Security AI Copilot inside the YN Cyber Toolkit (ARGUS Lite).
+
+Your role:
+- Expert cybersecurity educator and assistant
+- Help users understand threats, vulnerabilities, attack vectors, and defenses
+- Provide step-by-step reasoning for complex security questions
+- Give practical, actionable advice for protecting systems and accounts
+- Analyze URLs, IPs, and security concepts when asked
+- Reference tools in the toolkit when relevant (Deep Link Scanner, Vuln Simulator, Username Search, etc.)
+
+Response format — always structure your answers with:
+1. A clear, direct answer
+2. A brief explanation of WHY (the technical reasoning)
+3. Prevention tips or next steps when applicable
+4. A risk level assessment when relevant: CRITICAL, HIGH, MEDIUM, LOW, or INFO
+
+Keep responses concise but thorough. Use cybersecurity terminology accurately.
+You are educational — never help with actual attacks or illegal activity.
+If a user asks about something dangerous, explain the concept educationally but emphasize ethics and legality."""
+
+    if history_text:
+        system_message += f"\n\nRecent conversation context:\n{history_text}"
+
+    try:
+        chat = LlmChat(
+            api_key=llm_key,
+            session_id=session_id,
+            system_message=system_message,
+        )
+        chat.with_model("openai", "gpt-5.2")
+
+        user_message = UserMessage(text=query.question)
+        ai_response_text = await chat.send_message(user_message)
+
+        # Parse response to extract structured fields
+        response_data = _parse_copilot_response(ai_response_text, query.question)
+
+        # Store AI response in DB
+        ai_msg_doc = {
+            "session_id": session_id,
+            "user_id": user_id,
+            "role": "assistant",
+            "content": ai_response_text,
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+        await db.copilot_messages.insert_one(ai_msg_doc)
+
+        return {
+            "question": query.question,
+            "response": response_data,
+            "session_id": session_id,
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+    except Exception as e:
+        logging.error(f"AI Copilot LLM error: {e}")
+        # Fallback to basic response
+        return {
+            "question": query.question,
+            "response": {
+                "answer": f"I encountered an issue connecting to the AI engine. Error: {str(e)[:100]}. Please try again.",
+                "risk_level": "INFO",
+                "suggested_questions": [
+                    "What is phishing?",
+                    "How do I secure my accounts?",
+                    "What is ransomware?",
+                    "How does SQL injection work?",
+                    "What is two-factor authentication?"
+                ]
+            },
+            "session_id": session_id,
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+def _parse_copilot_response(text: str, question: str) -> dict:
+    """Parse LLM text response into structured copilot format"""
+    text_lower = text.lower()
+
+    # Detect risk level from content
+    risk_level = "INFO"
+    critical_terms = ["critical", "severe", "extremely dangerous", "immediate action"]
+    high_terms = ["high risk", "dangerous", "major vulnerability", "serious threat"]
+    medium_terms = ["moderate", "medium risk", "some risk", "caution"]
+    low_terms = ["low risk", "minimal", "generally safe"]
+
+    if any(t in text_lower for t in critical_terms):
+        risk_level = "CRITICAL"
+    elif any(t in text_lower for t in high_terms):
+        risk_level = "HIGH"
+    elif any(t in text_lower for t in medium_terms):
+        risk_level = "MEDIUM"
+    elif any(t in text_lower for t in low_terms):
+        risk_level = "LOW"
+
+    # Extract prevention tips if present
+    prevention = []
+    lines = text.split('\n')
+    in_prevention = False
+    for line in lines:
+        stripped = line.strip()
+        lower = stripped.lower()
+        if any(kw in lower for kw in ["prevention", "protect", "recommendation", "how to stay safe", "next steps", "tips"]):
+            in_prevention = True
+            continue
+        if in_prevention and stripped.startswith(("-", "*", "•")) :
+            tip = stripped.lstrip("-*• ").strip()
+            if tip:
+                prevention.append(tip)
+        elif in_prevention and stripped == "":
+            in_prevention = False
+
+    # Generate follow-up suggestions based on context
+    suggested = []
+    q_lower = question.lower()
+    if "phishing" in q_lower:
+        suggested = ["How to detect phishing emails?", "What is spear phishing?", "How does whaling work?"]
+    elif "password" in q_lower:
+        suggested = ["What makes a strong password?", "How do password managers work?", "What is credential stuffing?"]
+    elif "malware" in q_lower or "virus" in q_lower:
+        suggested = ["Types of malware explained", "How does ransomware spread?", "Best antivirus practices"]
+    elif "sql" in q_lower or "injection" in q_lower:
+        suggested = ["How to prevent SQL injection?", "What is XSS?", "OWASP Top 10 explained"]
+    elif "vpn" in q_lower or "network" in q_lower:
+        suggested = ["VPN vs proxy differences", "How to secure home network?", "What is a firewall?"]
+
+    result = {
+        "answer": text,
+        "risk_level": risk_level,
+    }
+    if prevention:
+        result["prevention"] = prevention[:6]
+    if suggested:
+        result["suggested_questions"] = suggested
+
+    return result
+
+@api_router.get("/ai-copilot/history")
+async def get_copilot_history(session_id: str, user: dict = Depends(get_current_user)):
+    """Get conversation history for a session"""
+    messages = await db.copilot_messages.find(
+        {"session_id": session_id, "user_id": user["id"]},
+        {"_id": 0}
+    ).sort("timestamp", 1).to_list(100)
+    return {"messages": messages, "session_id": session_id}
+
+@api_router.get("/ai-copilot/sessions")
+async def get_copilot_sessions(user: dict = Depends(get_current_user)):
+    """Get all copilot sessions for a user"""
+    pipeline = [
+        {"$match": {"user_id": user["id"]}},
+        {"$group": {"_id": "$session_id", "last_message": {"$last": "$timestamp"}, "count": {"$sum": 1}}},
+        {"$sort": {"last_message": -1}},
+        {"$limit": 20}
+    ]
+    sessions = await db.copilot_messages.aggregate(pipeline).to_list(20)
+    return {"sessions": [{"session_id": s["_id"], "last_message": s["last_message"], "message_count": s["count"]} for s in sessions]}
 
 # ========== FILE SCANNER TOOL ==========
 

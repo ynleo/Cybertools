@@ -1,71 +1,64 @@
 # YN Cyber Toolkit (ARGUS Lite) - Product Requirements
 
 ## Original Problem Statement
-Build a comprehensive, educational cybersecurity and OSINT lab platform with a cyberpunk/hacker/SOC dashboard aesthetic. Structured across multiple phases with tools for reconnaissance, exploitation (simulated), phishing analysis, and advanced security operations.
-
-## Core Requirements
-- Robust login/auth system with admin logging, rate limiting, suspicious activity detection
-- All attack tools MUST be sandboxed/simulated (educational only)
-- Cyberpunk dark mode UI (neon green/cyan, terminal aesthetics)
+Build a comprehensive, educational cybersecurity and OSINT lab platform with a cyberpunk/hacker/SOC dashboard aesthetic.
 
 ## Architecture
 - Frontend: React + Tailwind CSS + shadcn/ui + React Router
 - Backend: FastAPI + MongoDB (Motor)
-- Auth: JWT-based with bcrypt password hashing
-- AI: GPT-5.2 via Emergent Universal Key (emergentintegrations library)
+- Auth: JWT-based with bcrypt
+- AI: GPT-5.2 via Emergent Universal Key
+- Dependencies: dnspython, python-whois, phonenumbers, beautifulsoup4, cryptography
 
 ## What's Been Implemented
 
-### Phase 1 & 2 (DONE)
-- JWT Auth System with brute-force protection, rate limiting
-- Admin Dashboard with activity logging & security flags
-- 35+ OSINT/Recon tools (username search, email lookup, DNS, WHOIS, port scan, etc.)
-- 10+ Exploitation tools (simulated - SQLi, XSS, LFI, CORS, etc.)
-- Deep Link Forensic Scanner with full URL analysis
-- Phishing simulation tools (homoglyph, typosquat, email header)
+### Auth & Admin (DONE)
+- JWT Auth with brute-force protection, rate limiting
+- Admin Dashboard with activity logging, security flags
 
-### Phase 3 & 4 (Scaffolded)
-- Vulnerability Simulator page (working)
-- Security AI Copilot page (working - GPT-5.2 powered)
-- Live Threat Dashboard page (working - simulated feed)
-- Encryption Lab page (working)
-- Control Center page (working)
-- Fraud Detector page (working)
-- Behavior Analysis Engine (working)
-- File Scanner (working)
+### OSINT Tools — ALL UPGRADED (2026-04-12)
+1. Username Search (16 platforms, Sherlock-style, BeautifulSoup content validation)
+2. Email Lookup (real MX records via dnspython, risk scoring, HIBP-ready)
+3. Phone Lookup (phonenumbers lib, E.164, carrier/region detection)
+4. IP Lookup (ip-api.com geolocation)
+5. WHOIS Lookup (python-whois, no subprocess)
+6. DNS Lookup (full dnspython — A/AAAA/MX/NS/TXT/CNAME/SOA)
+7. Subdomain Enum (36-word wordlist, dns.resolver)
+8. HTTP Headers (URL validation, security grading A-D)
+9. Tech Detect (crash-proof, URL validation)
+10. Port Scanner (input parsing fix, real socket checks)
+11. Reverse DNS (GeoIP enrichment via ip-api.com)
+12. MAC Lookup (real macvendors.com API)
+13. Email Breach (HIBP-ready, graceful unknown)
+14. Metadata Extractor (BeautifulSoup, URL validation)
+15. SSL/TLS Info (validity analysis, security grading)
+16. Wayback Machine (real archive.org API)
+17. Robots & Sitemap (real HTTP checks)
+18. Google Dorks (categorized safe output)
+19. Link Extractor (BeautifulSoup, deduplication)
+20. Traceroute, ASN Lookup (ipinfo.io), Hash ID (regex+bcrypt), CVE Search (NVD v2), Banner Grab (input parsing fix), Ping Sweep (TCP probe)
 
-### Username Lookup OSINT Upgrade (2026-04-12)
-- Sherlock/Maigret-style intelligence engine with BeautifulSoup content validation
-- 16 platforms: GitHub, Twitter/X, Instagram, Reddit, LinkedIn, TikTok, Pinterest, Medium, GitLab, Twitch, Steam, Keybase, Dev.to, HackerNews, Behance, Dribbble
-- Smart detection: always follows redirects, checks page content for soft-404
-- Validation signals: username in page title, URL, meta tags boost confidence
-- Three-state results: found (true), not found (false), uncertain ("unknown")
-- Confidence scoring 0.0-1.0 with reason field explaining each result
-- Proper error handling: SSL, DNS, timeout, connection errors
+### Exploitation Tools → Defensive Analyzers (2026-04-12)
+- SQLi Test → URL parameter risk analyzer
+- XSS Scan → reflection point detector
+- Dir Bruteforce → web path exposure analyzer (risk classification)
+- CORS Scan → SSL-safe header analysis
+- Open Redirect → redirect parameter analyzer
+- LFI Test → path traversal pattern detector
+- JWT Analyzer → security scoring engine (0-100)
+- Payload Encoder → safe encoding utility (+HTML encoding)
+- Reverse Shell → educational simulator (NO real commands)
+- Clickjacking → header-based security report
+- Stress Test → CPU/RAM simulation engine
 
-### AI Copilot LLM Integration (2026-04-12)
-- Real GPT-5.2 integration via Emergent Universal Key (emergentintegrations library)
-- System prompt as ARGUS cybersecurity expert
-- Conversation history stored in MongoDB (copilot_messages collection)
-- Session support with unique session IDs
-- Structured response parsing: risk level, prevention tips, suggested questions
-- Multi-turn conversation with context awareness
-- New Chat button for fresh sessions
+### AI Copilot (DONE)
+- GPT-5.2 via Emergent Universal Key
+- MongoDB conversation history, session support
+
+### Phase 3/4 Pages (Scaffolded)
+- Vulnerability Simulator, Threat Dashboard, Encryption Lab, Control Center, Fraud Detector
 
 ## Backlog
-- P1: Refine Phase 3/4 tool pages (animations, movie-level hacker design polish)
-- P2: WebSocket-based real-time Live Threat Dashboard
-- P3: Behavior Analysis Engine enhancements
-
-## Key Credentials
-- Admin: admin@yntoolkit.com / admin123
-
-## Key API Endpoints
-- POST /api/auth/login, /api/auth/register, /api/auth/logout
-- GET /api/auth/me
-- POST /api/tools/username-search (OSINT intelligence engine)
-- POST /api/ai-copilot/ask (GPT-5.2 powered)
-- GET /api/ai-copilot/history, /api/ai-copilot/sessions
-- POST /api/tools/vuln-simulator, /api/tools/encryption-lab, /api/tools/fraud-detector, /api/tools/file-scanner
-- GET /api/threat-feed, /api/behavior-analysis
-- GET /api/admin/stats, /api/admin/logs, /api/admin/security-flags
+- P1: Refine Phase 3/4 tool page animations
+- P2: WebSocket real-time threat feed
+- P3: HIBP API key integration for real breach data

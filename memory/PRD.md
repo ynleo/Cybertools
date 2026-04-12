@@ -12,6 +12,7 @@ Build a comprehensive, educational cybersecurity and OSINT lab platform with a c
 - Frontend: React + Tailwind CSS + shadcn/ui + React Router
 - Backend: FastAPI + MongoDB (Motor)
 - Auth: JWT-based with bcrypt password hashing
+- AI: GPT-5.2 via Emergent Universal Key (emergentintegrations library)
 
 ## What's Been Implemented
 
@@ -23,27 +24,48 @@ Build a comprehensive, educational cybersecurity and OSINT lab platform with a c
 - Deep Link Forensic Scanner with full URL analysis
 - Phishing simulation tools (homoglyph, typosquat, email header)
 
-### Phase 3 & 4 (Scaffolded, Needs Refinement)
-- Vulnerability Simulator page
-- Security AI Copilot page
-- Live Threat Dashboard page
-- Encryption Lab page
-- Control Center page
-- Fraud Detector page
+### Phase 3 & 4 (Scaffolded)
+- Vulnerability Simulator page (working)
+- Security AI Copilot page (working - GPT-5.2 powered)
+- Live Threat Dashboard page (working - simulated feed)
+- Encryption Lab page (working)
+- Control Center page (working)
+- Fraud Detector page (working)
+- Behavior Analysis Engine (working)
+- File Scanner (working)
 
-### Bug Fix (2026-04-12)
-- Fixed username-search OSINT tool: was incorrectly marking 301/302/403 as "not found"
-- Implemented proper redirect following, content analysis, confidence scoring (0.0-1.0)
-- Added soft-404 detection (HTTP 200 with "user not found" in body)
-- Added 4 new platforms (GitLab, Twitch, Steam, Keybase) - total 12
-- Built specialized OSINT-style frontend renderer with confidence bars, badges, reasons
-- Output format: {platform, url, found, confidence, status, final_url, reason}
+### Username Lookup OSINT Upgrade (2026-04-12)
+- Sherlock/Maigret-style intelligence engine with BeautifulSoup content validation
+- 16 platforms: GitHub, Twitter/X, Instagram, Reddit, LinkedIn, TikTok, Pinterest, Medium, GitLab, Twitch, Steam, Keybase, Dev.to, HackerNews, Behance, Dribbble
+- Smart detection: always follows redirects, checks page content for soft-404
+- Validation signals: username in page title, URL, meta tags boost confidence
+- Three-state results: found (true), not found (false), uncertain ("unknown")
+- Confidence scoring 0.0-1.0 with reason field explaining each result
+- Proper error handling: SSL, DNS, timeout, connection errors
+
+### AI Copilot LLM Integration (2026-04-12)
+- Real GPT-5.2 integration via Emergent Universal Key (emergentintegrations library)
+- System prompt as ARGUS cybersecurity expert
+- Conversation history stored in MongoDB (copilot_messages collection)
+- Session support with unique session IDs
+- Structured response parsing: risk level, prevention tips, suggested questions
+- Multi-turn conversation with context awareness
+- New Chat button for fresh sessions
 
 ## Backlog
-- P1: Integrate real LLM into Security AI Copilot (via Emergent Universal Key)
+- P1: Refine Phase 3/4 tool pages (animations, movie-level hacker design polish)
 - P2: WebSocket-based real-time Live Threat Dashboard
-- P2: Refine Phase 3/4 tool pages (animations, movie-level hacker design)
 - P3: Behavior Analysis Engine enhancements
 
 ## Key Credentials
 - Admin: admin@yntoolkit.com / admin123
+
+## Key API Endpoints
+- POST /api/auth/login, /api/auth/register, /api/auth/logout
+- GET /api/auth/me
+- POST /api/tools/username-search (OSINT intelligence engine)
+- POST /api/ai-copilot/ask (GPT-5.2 powered)
+- GET /api/ai-copilot/history, /api/ai-copilot/sessions
+- POST /api/tools/vuln-simulator, /api/tools/encryption-lab, /api/tools/fraud-detector, /api/tools/file-scanner
+- GET /api/threat-feed, /api/behavior-analysis
+- GET /api/admin/stats, /api/admin/logs, /api/admin/security-flags

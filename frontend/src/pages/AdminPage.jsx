@@ -4,11 +4,13 @@ import axios from "axios";
 import { useAuth } from "../context/AuthContext";
 import { 
   ArrowLeft, Users, Activity, Shield, AlertTriangle, 
-  Clock, BarChart3, Eye, CheckCircle, XCircle, Loader2
+  Clock, BarChart3, Eye, CheckCircle, XCircle, Loader2,
+  ToggleLeft, ToggleRight
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { ScrollArea } from "../components/ui/scroll-area";
 import { Badge } from "../components/ui/badge";
+import { Switch } from "../components/ui/switch";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -21,6 +23,8 @@ export default function AdminPage() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("overview");
+  const [allTools, setAllTools] = useState({});
+  const [toolConfig, setToolConfig] = useState({});
 
   useEffect(() => {
     if (user && user.role !== "admin") {
@@ -32,17 +36,20 @@ export default function AdminPage() {
 
   const fetchData = async () => {
     try {
-      const [statsRes, logsRes, flagsRes, usersRes] = await Promise.all([
+      const [statsRes, logsRes, flagsRes, usersRes, toolsRes, toolConfigRes] = await Promise.all([
         axios.get(`${API}/admin/stats`, { withCredentials: true }),
         axios.get(`${API}/admin/logs?limit=50`, { withCredentials: true }),
         axios.get(`${API}/admin/security-flags`, { withCredentials: true }),
-        axios.get(`${API}/admin/users`, { withCredentials: true })
+        axios.get(`${API}/admin/users`, { withCredentials: true }),
+        axios.get(`${API}/tools/list`).catch(() => ({ data: {} })),
+        axios.get(`${API}/admin/tool-config`, { withCredentials: true }).catch(() => ({ data: {} })),
       ]);
-      
       setStats(statsRes.data);
       setLogs(logsRes.data);
       setFlags(flagsRes.data);
       setUsers(usersRes.data);
+      setAllTools(toolsRes.data);
+      setToolConfig(toolConfigRes.data);
     } catch (error) {
       console.error("Error fetching admin data:", error);
     } finally {
@@ -56,6 +63,16 @@ export default function AdminPage() {
       fetchData();
     } catch (error) {
       console.error("Error clearing flag:", error);
+    }
+  };
+
+  const toggleTool = async (toolId, currentEnabled) => {
+    const newEnabled = !currentEnabled;
+    setToolConfig(prev => ({ ...prev, [toolId]: { ...prev[toolId], enabled: newEnabled } }));
+    try {
+      await axios.put(`${API}/admin/tool-config/${toolId}`, { enabled: newEnabled }, { withCredentials: true });
+    } catch (error) {
+      setToolConfig(prev => ({ ...prev, [toolId]: { ...prev[toolId], enabled: currentEnabled } }));
     }
   };
 
@@ -129,7 +146,7 @@ export default function AdminPage() {
 
         {/* Tabs */}
         <div className="flex gap-2 mb-6 border-b border-border pb-2">
-          {["overview", "logs", "flags", "users"].map(tab => (
+          {["overview", "tools", "logs", "flags", "users"].map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -192,6 +209,51 @@ export default function AdminPage() {
                 )) || <p className="text-muted-foreground text-sm">No security alerts</p>}
               </div>
             </div>
+          </div>
+        )}
+
+        {activeTab === "tools" && (
+          <div className="bg-surface border border-border" data-testid="tool-manager">
+            <div className="p-4 border-b border-border flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ToggleLeft className="w-4 h-4 text-cyan" />
+                <h3 className="font-heading text-sm font-bold text-white">Tool Manager</h3>
+              </div>
+              <span className="text-[10px] text-muted-foreground font-mono">
+                {Object.entries(allTools).reduce((s, [, v]) => s + v.length, 0)} total tools
+              </span>
+            </div>
+            <ScrollArea className="h-[600px]">
+              <div className="p-4 space-y-6">
+                {Object.entries(allTools).map(([category, toolList]) => (
+                  <div key={category}>
+                    <h4 className="text-xs font-heading font-bold text-cyan uppercase tracking-wider mb-3 flex items-center gap-2">
+                      <div className="w-2 h-2 bg-cyan" />
+                      {category === 'osint' ? 'RECONNAISSANCE' : category === 'exploitation' ? 'SECURITY TESTING LAB' : category === 'phishing' ? 'THREAT AWARENESS LAB' : category.toUpperCase()}
+                      <span className="text-muted-foreground">({toolList.length})</span>
+                    </h4>
+                    <div className="space-y-1">
+                      {toolList.map(tool => {
+                        const isEnabled = toolConfig[tool.id]?.enabled !== false;
+                        return (
+                          <div key={tool.id} className="flex items-center justify-between px-3 py-2 border border-border hover:border-cyan/30 transition-all" data-testid={`tool-toggle-${tool.id}`}>
+                            <div className="flex-1 min-w-0 mr-3">
+                              <p className={`text-xs font-mono ${isEnabled ? 'text-white' : 'text-muted-foreground'}`}>{tool.name}</p>
+                              <p className="text-[10px] text-muted-foreground truncate">{tool.description}</p>
+                            </div>
+                            <Switch
+                              checked={isEnabled}
+                              onCheckedChange={() => toggleTool(tool.id, isEnabled)}
+                              className="data-[state=checked]:bg-neon-green"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
           </div>
         )}
 

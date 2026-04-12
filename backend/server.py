@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, WebSocket, WebSocketDisconnect
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from bson import ObjectId
@@ -3035,7 +3035,87 @@ async def dashboard_overview(user: dict = Depends(get_current_user)):
         "recent_activity": recent[:5],
     }
 
+# ========== ADMIN: Tool Manager ==========
+
+@api_router.get("/admin/tool-config")
+async def get_tool_config(user: dict = Depends(get_current_user)):
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    config = await db.tool_config.find({}, {"_id": 0}).to_list(100)
+    config_map = {c["tool_id"]: c for c in config}
+    return config_map
+
+@api_router.put("/admin/tool-config/{tool_id}")
+async def update_tool_config(tool_id: str, request: Request, user: dict = Depends(get_current_user)):
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    body = await request.json()
+    enabled = body.get("enabled", True)
+    await db.tool_config.update_one(
+        {"tool_id": tool_id},
+        {"$set": {"tool_id": tool_id, "enabled": enabled, "updated_by": user["email"], "updated_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True
+    )
+    await log_activity(user["id"], user["email"], "admin_tool_config", "admin", f"{'enabled' if enabled else 'disabled'} tool: {tool_id}")
+    return {"tool_id": tool_id, "enabled": enabled}
+
 app.include_router(api_router)
+
+# ========== WEBSOCKET: Live Threat Feed ==========
+import asyncio
+import random as ws_random
+
+THREAT_TYPES = [
+    {"type": "Brute Force Attempt", "category": "authentication", "severity": "HIGH", "sector": "Financial"},
+    {"type": "SQL Injection Probe", "category": "web_attack", "severity": "CRITICAL", "sector": "E-Commerce"},
+    {"type": "Phishing Campaign", "category": "phishing", "severity": "HIGH", "sector": "Healthcare"},
+    {"type": "Port Scan Detected", "category": "network", "severity": "MEDIUM", "sector": "Government"},
+    {"type": "Malware C2 Beacon", "category": "malware", "severity": "CRITICAL", "sector": "Technology"},
+    {"type": "DDoS Traffic Spike", "category": "network", "severity": "HIGH", "sector": "Media"},
+    {"type": "Credential Stuffing", "category": "authentication", "severity": "HIGH", "sector": "Retail"},
+    {"type": "XSS Payload Detected", "category": "web_attack", "severity": "MEDIUM", "sector": "Education"},
+    {"type": "Ransomware Activity", "category": "malware", "severity": "CRITICAL", "sector": "Healthcare"},
+    {"type": "DNS Tunneling", "category": "network", "severity": "MEDIUM", "sector": "Finance"},
+    {"type": "Suspicious Login", "category": "authentication", "severity": "LOW", "sector": "General"},
+    {"type": "Data Exfiltration Attempt", "category": "breach", "severity": "CRITICAL", "sector": "Defense"},
+    {"type": "Normal User Activity", "category": "system", "severity": "LOW", "sector": "Internal"},
+    {"type": "Certificate Anomaly", "category": "network", "severity": "MEDIUM", "sector": "Technology"},
+    {"type": "API Rate Limit Hit", "category": "web_attack", "severity": "LOW", "sector": "SaaS"},
+]
+
+REGIONS = ["North America", "Europe", "Asia Pacific", "Middle East", "South America", "Africa"]
+
+@app.websocket("/api/ws/threat-feed")
+async def websocket_threat_feed(websocket: WebSocket):
+    await websocket.accept()
+    risk_score = 35
+    try:
+        while True:
+            event = ws_random.choice(THREAT_TYPES)
+            # Adjust risk score
+            sev_weight = {"CRITICAL": 12, "HIGH": 7, "MEDIUM": 3, "LOW": -5}.get(event["severity"], 0)
+            risk_score = max(0, min(100, risk_score + sev_weight + ws_random.randint(-3, 3)))
+            threat = {
+                "id": str(uuid.uuid4())[:8],
+                "type": event["type"],
+                "category": event["category"],
+                "severity": event["severity"],
+                "description": f"{event['type']} detected targeting {event['sector']} sector",
+                "region": ws_random.choice(REGIONS),
+                "target_sector": event["sector"],
+                "indicators": ws_random.randint(1, 25),
+                "source_ip": f"{ws_random.randint(1,254)}.{ws_random.randint(0,255)}.{ws_random.randint(0,255)}.{ws_random.randint(1,254)}",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "risk_score": risk_score,
+                "system_status": "SAFE" if risk_score < 40 else "WARNING" if risk_score < 70 else "CRITICAL",
+            }
+            await websocket.send_json(threat)
+            # Random interval 2-5 seconds
+            await asyncio.sleep(ws_random.uniform(2, 5))
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        pass
 
 # CORS - Allow frontend
 frontend_url = os.environ.get('FRONTEND_URL', 'http://localhost:3000')

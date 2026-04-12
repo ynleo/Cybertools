@@ -141,37 +141,97 @@ export default function ToolPage() {
     }
   };
 
-  const formatResults = (data, indent = 0) => {
-    if (typeof data !== 'object' || data === null) {
+  const formatResults = (data, depth = 0) => {
+    if (data === null || data === undefined) return <span className="text-muted-foreground">null</span>;
+
+    if (typeof data !== 'object') {
+      // Booleans
       if (typeof data === 'boolean') {
-        return <span className={data ? "text-neon-green" : "text-neon-red"}>{String(data)}</span>;
+        return <span className={`font-mono font-bold ${data ? "text-neon-green" : "text-neon-red"}`}>{String(data).toUpperCase()}</span>;
       }
-      if (typeof data === 'string' && (data.startsWith('http') || data.includes('://'))) {
-        return <a href={data} target="_blank" rel="noopener noreferrer" className="text-cyan hover:underline">{data}</a>;
+      // URLs — render as clickable button
+      if (typeof data === 'string' && (data.startsWith('http') || data.startsWith('//'))) {
+        return (
+          <a href={data} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-cyan hover:text-white transition-colors text-xs break-all">
+            <ExternalLink className="w-3 h-3 flex-shrink-0" />
+            <span className="break-all">{data.length > 80 ? data.slice(0, 80) + '...' : data}</span>
+          </a>
+        );
       }
-      return <span className="text-white">{String(data)}</span>;
+      // Risk levels
+      if (typeof data === 'string' && ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'].includes(data.toUpperCase())) {
+        const riskColors = { CRITICAL: 'text-neon-red', HIGH: 'text-orange-400', MEDIUM: 'text-neon-yellow', LOW: 'text-neon-green', INFO: 'text-cyan' };
+        return <span className={`font-mono font-bold ${riskColors[data.toUpperCase()] || 'text-white'}`}>{data}</span>;
+      }
+      // Numbers
+      if (typeof data === 'number') {
+        return <span className="text-purple font-mono">{data}</span>;
+      }
+      return <span className="text-white/90 break-words">{String(data)}</span>;
     }
 
+    // Arrays — render as structured list
     if (Array.isArray(data)) {
-      if (data.length === 0) return <span className="text-muted-foreground">[]</span>;
+      if (data.length === 0) return <span className="text-muted-foreground/60 text-xs">empty</span>;
+      // Array of objects — render as result cards
+      if (typeof data[0] === 'object' && data[0] !== null) {
+        return (
+          <div className="space-y-2 mt-1">
+            {data.map((item, idx) => (
+              <div key={idx} className="p-3 border border-border bg-void/50 space-y-1">
+                {Object.entries(item).map(([k, v]) => (
+                  <div key={k} className="flex items-start gap-2">
+                    <span className="text-[10px] font-mono text-cyan w-24 flex-shrink-0 pt-0.5 uppercase">{k.replace(/_/g, ' ')}</span>
+                    <div className="flex-1 text-xs min-w-0">{formatResults(v, depth + 1)}</div>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        );
+      }
+      // Array of primitives
       return (
-        <div className="ml-4">
+        <div className="flex flex-wrap gap-1.5 mt-0.5">
           {data.map((item, idx) => (
-            <div key={idx} className="flex">
-              <span className="text-purple mr-2">[{idx}]</span>
-              {formatResults(item, indent + 1)}
-            </div>
+            <span key={idx} className="px-2 py-0.5 bg-void border border-border text-[11px] text-white/80 font-mono break-all">
+              {typeof item === 'string' && item.startsWith('http')
+                ? <a href={item} target="_blank" rel="noopener noreferrer" className="text-cyan hover:text-white flex items-center gap-1"><ExternalLink className="w-2.5 h-2.5" />{item.length > 50 ? item.slice(0, 50) + '...' : item}</a>
+                : String(item)}
+            </span>
           ))}
         </div>
       );
     }
 
+    // Objects — render as structured key-value cards
+    if (depth === 0) {
+      return (
+        <div className="space-y-3">
+          {Object.entries(data).map(([key, value]) => {
+            const isNested = typeof value === 'object' && value !== null;
+            return (
+              <div key={key} className={`${isNested ? 'p-3 border border-border bg-void/30' : ''}`}>
+                <div className={`flex ${isNested ? 'flex-col' : 'items-start gap-3'}`}>
+                  <span className={`text-[10px] font-mono text-cyan uppercase tracking-wider ${isNested ? 'mb-2 font-bold' : 'w-32 flex-shrink-0 pt-0.5'}`}>
+                    {key.replace(/_/g, ' ')}
+                  </span>
+                  <div className="flex-1 text-sm min-w-0">{formatResults(value, depth + 1)}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    // Nested object
     return (
-      <div className="ml-4">
+      <div className="space-y-1 mt-0.5">
         {Object.entries(data).map(([key, value]) => (
-          <div key={key} className="flex flex-wrap">
-            <span className="text-cyan mr-2">{key}:</span>
-            {formatResults(value, indent + 1)}
+          <div key={key} className="flex items-start gap-2">
+            <span className="text-[10px] font-mono text-muted-foreground w-24 flex-shrink-0 pt-0.5">{key.replace(/_/g, ' ')}</span>
+            <div className="flex-1 text-xs min-w-0">{formatResults(value, depth + 1)}</div>
           </div>
         ))}
       </div>
@@ -313,15 +373,16 @@ export default function ToolPage() {
               </div>
 
               {/* Reason */}
-              <p className="text-[11px] text-muted-foreground font-mono leading-relaxed">
+              <p className="text-[11px] text-muted-foreground font-mono leading-relaxed break-words" style={{ overflowWrap: 'anywhere' }}>
                 {entry.reason}
               </p>
 
               {/* Final URL (if different from original) */}
               {entry.final_url && entry.final_url !== entry.url && (
-                <p className="text-[10px] text-cyan/60 font-mono mt-1 truncate">
-                  Final URL: {entry.final_url}
-                </p>
+                <a href={entry.final_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[10px] text-cyan/60 font-mono mt-1 hover:text-cyan transition-colors break-all" style={{ overflowWrap: 'anywhere' }}>
+                  <ExternalLink className="w-2.5 h-2.5 flex-shrink-0" />
+                  {entry.final_url.length > 60 ? entry.final_url.slice(0, 60) + '...' : entry.final_url}
+                </a>
               )}
             </div>
           ))}
@@ -498,12 +559,12 @@ export default function ToolPage() {
                     <p className="mt-4 text-cyan font-mono text-sm animate-pulse">SCANNING TARGET...</p>
                   </div>
                 ) : results ? (
-                  <div className="terminal-output text-sm">
+                  <div className="text-sm break-words overflow-hidden" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
                     <div className="mb-4 pb-4 border-b border-border">
                       <div className="flex items-center gap-2 text-muted-foreground">
                         <span className="text-cyan">$</span>
-                        <span>{toolId}</span>
-                        <span className="text-purple">{results.target}</span>
+                        <span className="font-mono">{toolId}</span>
+                        <span className="text-purple font-mono break-all">{results.target}</span>
                       </div>
                       <div className="text-[10px] text-muted-foreground mt-1">
                         Executed at {new Date(results.timestamp).toLocaleString()}
